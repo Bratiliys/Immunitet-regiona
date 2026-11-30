@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Иммунитет региона</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&family=PT+Sans:wght@400;700&display=swap&subset=cyrillic" rel="stylesheet">
+<style>
+/* Идея: оперативная карта региона. Пиксельный рельеф, тёмные панели с тонкими золотыми уголками. Одна тёмная тема по замыслу. */
+:root{
+  --bg:#0b0f11; --panel:#12181b; --panel2:#192126; --line:#2d383e; --ink:#e9e6da; --dim:#8f9b9d;
+  --gold:#e3b04b; --good:#5fd08a; --bad:#ff7a63; --blue:#59b7e8;
+  --font-display:"Oswald","Arial Narrow",sans-serif; --font-body:"PT Sans",system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.4 var(--font-body);display:flex;flex-direction:column;overflow:hidden;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit}
+.gc{position:relative}
+.gc::before,.gc::after{content:"";position:absolute;width:11px;height:11px;border:2px solid var(--gold);pointer-events:none}
+.gc::before{left:-1px;top:-1px;border-right:0;border-bottom:0}
+.gc::after{right:-1px;bottom:-1px;border-left:0;border-top:0}
+.hud{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+.date{font:500 15px var(--font-display);letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
+.date small{display:block;font:400 11px var(--font-body);color:var(--dim);text-transform:none;letter-spacing:0}
+.gauge{flex:1 1 120px;min-width:110px;max-width:240px}
+.gauge span{display:flex;justify-content:space-between;font:400 11px var(--font-body);color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+.gauge span b{color:var(--ink);font-weight:700}
+.track{height:6px;background:#070a0b;border:1px solid var(--line);margin-top:3px}
+.track i{display:block;height:100%;transition:width .5s}
+#repbar{background:var(--blue)} #formbar{background:var(--bad)}
+.money{font:600 20px var(--font-display);color:var(--gold);white-space:nowrap;margin-left:auto}
+.money small{font:400 11px var(--font-body);color:var(--dim);display:block;text-align:right}
+.sub{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:2px 16px;font-size:12.5px;color:var(--dim)}
+.sub b{color:var(--ink);font-variant-numeric:tabular-nums}
+.mapbox{flex:1;min-height:0;position:relative}
+.zoom{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px;z-index:2}
+.zoom .btn{width:44px;padding:0;font-size:22px;line-height:1;background:rgba(18,24,27,.9)}
+.mapwrap{position:absolute;inset:0;overflow:auto;touch-action:pan-x pan-y;background:#06090a;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.mapin{position:relative;height:calc(var(--zm,1)*100%);aspect-ratio:1168/800;margin:0 auto;cursor:pointer}
+.mapin canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
+#cv,#dv{image-rendering:pixelated;image-rendering:crisp-edges}
+.mapin #dv{inset:auto;display:none}
+#ov{transition:opacity .3s}
+#ov.far{opacity:.28}
+.hid{visibility:hidden}
+#tray{position:absolute;right:8px;top:112px;display:none;flex-direction:column;gap:6px;z-index:3}
+.slot{width:56px;min-height:52px;background:rgba(14,26,34,.95);border:1px solid var(--blue);color:#dff3ff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;padding:3px}
+.slot b{font:600 18px/1 var(--font-display);pointer-events:none}
+.slot small{font:400 9.5px/1.15 var(--font-body);color:var(--dim);max-width:50px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
+.slot.mv{border-color:var(--gold);color:var(--gold)}
+.slot.arm{background:var(--gold);color:#1c1503;border-color:var(--gold)} .slot.arm small{color:#1c1503}
+#ghost{position:fixed;z-index:40;pointer-events:none;transform:translate(-50%,-50%);display:none;min-width:34px;height:30px;padding:0 8px;font:600 18px/28px var(--font-display);text-align:center;background:#0e1a22;border:2px solid var(--gold);color:var(--gold);box-shadow:0 6px 16px rgba(0,0,0,.6)}
+.bub{position:absolute;transform:translate(-50%,-50%);width:36px;height:36px;border-radius:50%;pointer-events:auto;cursor:pointer;border:0;padding:0;background:conic-gradient(var(--c) calc(var(--p)*1%),rgba(0,0,0,.65) 0);animation:bob 1.2s ease-in-out infinite;box-shadow:0 3px 8px rgba(0,0,0,.5)}
+.bub i{position:absolute;inset:4px;background:var(--c);clip-path:polygon(25% 4%,75% 4%,100% 50%,75% 96%,25% 96%,0 50%);display:flex;align-items:center;justify-content:center;font:700 17px var(--font-display);color:#0b0f11;font-style:normal}
+.bub.t{--c:#ff5a45} .bub.o{--c:#e3b04b}
+@keyframes bob{50%{transform:translate(-50%,-64%)}}
+.vig{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 70px 20px rgba(4,7,8,.8)}
+#units{position:absolute;inset:0;pointer-events:none}
+.unit{position:absolute;transform:translate(-50%,-150%);min-width:20px;padding:0 4px;height:17px;font:600 11px/15px var(--font-display);letter-spacing:.04em;text-align:center;background:#0e1a22;border:1px solid var(--blue);color:#dff3ff;box-shadow:0 2px 0 rgba(0,0,0,.5)}
+.unit.mv{border-color:var(--gold);color:var(--gold)}
+.bar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--panel);border-top:1px solid var(--line)}
+.btn{font:500 14px var(--font-display);letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--line);background:var(--panel2);color:var(--ink);padding:9px 13px;min-height:44px;cursor:pointer;white-space:nowrap}
+.btn.gold{background:var(--gold);color:#1c1503;border-color:var(--gold)}
+.btn.on{border-color:var(--gold);color:var(--gold)}
+.btn.ghost{background:none;border-color:transparent;color:var(--dim);text-transform:none;letter-spacing:0;font:400 13.5px var(--font-body);text-decoration:underline}
+.btn[disabled]{opacity:.4;cursor:default}
+.btn:focus-visible,.card:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#gtime{display:flex;gap:8px}
+.btn.ic{padding:9px 11px;display:flex;align-items:center;gap:6px}
+.btn svg{width:18px;height:18px;fill:currentColor;display:block}
+.news{flex:1;min-width:0;font-size:13.5px;color:var(--dim);line-height:1.3;max-height:36px;overflow:hidden}
+/* окна: отдельный экран на плотном фоне */
+#veil{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;padding:14px;z-index:10}
+#veil.on{display:flex}
+#veil.sheet{background:rgba(4,6,7,.3);align-items:flex-end;padding:0}
+#veil.sheet #dlg{max-width:720px;gap:0;background:var(--panel);border-top:2px solid var(--gold);box-shadow:0 -10px 40px rgba(0,0,0,.7);padding-bottom:env(safe-area-inset-bottom)}
+#veil.sheet .cards{padding:10px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+#veil.sheet .d-box{border:0}
+#veil.sheet .d-box::before,#veil.sheet .d-box::after{display:none}
+#dlg{width:100%;max-width:980px;max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:2px;overscroll-behavior:contain}
+.d-box{background:var(--panel);border:1px solid var(--line)}
+.d-head{border-bottom:1px solid var(--line);font:500 16px var(--font-display);letter-spacing:.07em;text-transform:uppercase;padding:11px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.d-head .ttl{min-width:0}
+.d-head button{background:none;border:0;font-size:24px;line-height:1;cursor:pointer;padding:0 4px;color:var(--ink)}
+.pz{font:400 12px var(--font-body);letter-spacing:0;text-transform:none;color:var(--gold);white-space:nowrap;margin-left:auto}
+.pb{display:inline-block;width:7px;height:9px;border:solid var(--gold);border-width:0 2px;margin-right:5px;vertical-align:-1px}
+.d-top{display:flex}
+.d-pic{flex:0 0 92px;display:flex;align-items:center;justify-content:center;background:#0c1012;border-right:1px solid var(--line)}
+.d-pic svg{width:54px;height:54px;fill:none;stroke:var(--gold);stroke-width:3;stroke-linecap:square;stroke-linejoin:miter}
+.d-pic svg .f{fill:var(--good);stroke:none}
+.d-txt{padding:12px 14px;flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.d-txt p{margin:0}
+.d-top.flat .d-txt{flex-direction:row;align-items:center;gap:14px}
+.budget{font:600 22px var(--font-display);color:var(--gold);white-space:nowrap}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+.card{display:flex;flex-direction:column;text-align:left;padding:0;border:1px solid var(--line);background:var(--panel2);color:var(--ink);cursor:pointer}
+.card:not([disabled]):hover{border-color:var(--gold)}
+.card[disabled]{cursor:default;opacity:.55}
+.card h3{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0;border-bottom:1px solid var(--line);color:var(--gold);font:500 14.5px var(--font-display);letter-spacing:.06em;text-transform:uppercase;padding:9px 12px}
+.card.done{opacity:1} .card.done h3{color:var(--good)}
+.card .cb{padding:10px 12px 12px;display:flex;flex-direction:column;gap:7px;font-size:14.5px;flex:1}
+.chips{display:flex;flex-direction:column;gap:2px;font-size:13.5px;color:var(--dim)}
+.chips .g{color:var(--good);font-weight:700} .chips .b{color:var(--bad);font-weight:700} .chips .n{color:#c9b27a;font-style:italic}
+.cta{margin-top:auto;align-self:stretch;text-align:center;font:500 13.5px var(--font-display);letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--gold);color:var(--gold);padding:7px}
+.card:not([disabled]):hover .cta{background:var(--gold);color:#1c1503}
+.card[disabled] .cta,.card.done .cta{border-color:var(--line);color:var(--dim)}
+.more{border:1px solid var(--line);background:none;color:var(--ink);min-width:38px;height:30px;font-size:18px;line-height:1;cursor:pointer;flex:none}
+.more:hover{border-color:var(--gold);color:var(--gold)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.book{columns:2 320px;column-gap:30px;column-rule:1px solid var(--line);font-size:14.5px}
+.book p{margin:0 0 9px;break-inside:avoid}
+.book b{color:var(--gold);font-weight:700}
+.book h5{margin:0 0 8px;font:500 13px var(--font-display);letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.d-txt h5{margin:6px 0 0;font:500 12px var(--font-display);letter-spacing:.09em;text-transform:uppercase;color:var(--gold)}
+.rows{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:14.5px;align-items:center}
+.rows>span:nth-child(odd){color:var(--dim)}
+.rows .track{margin:0;height:8px}
+.fact{border-left:3px solid var(--gold);background:rgba(227,176,75,.08);padding:7px 10px;font-size:14.5px}
+.fact b{font:500 11px var(--font-display);letter-spacing:.09em;text-transform:uppercase;display:block;color:var(--gold)}
+.big{font:600 40px var(--font-display);line-height:1;color:var(--good)}
+.list{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;font-size:14.5px}
+.note{font-size:12.5px;color:var(--dim)}
+.foot{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+/* обучение */
+#tour{position:fixed;inset:0;z-index:20;display:none;pointer-events:none}
+#tour.on{display:block}
+.blk{position:absolute;background:rgba(3,5,6,.72);pointer-events:auto}
+#hole{position:absolute;pointer-events:auto}
+#tour.act #hole{pointer-events:none}
+#spot{position:absolute;border:2px solid var(--gold);box-shadow:0 0 0 4px rgba(227,176,75,.22);pointer-events:none}
+#finger{position:absolute;width:40px;height:40px;pointer-events:none;display:none;animation:tap .9s ease-in-out infinite;filter:drop-shadow(0 3px 3px rgba(0,0,0,.6))}
+#tour.act #finger{display:block}
+#finger.drag{animation:dragf 2s ease-in-out infinite}
+@keyframes tap{50%{transform:translate(5px,9px) scale(.93)}}
+@keyframes dragf{0%,12%{transform:translate(0,0)}70%,100%{transform:translate(var(--dx),var(--dy))}}
+#tip{position:absolute;left:12px;right:12px;max-width:420px;margin:0 auto;background:var(--panel);border:1px solid var(--line);padding:12px 14px;display:flex;flex-direction:column;gap:8px;box-shadow:0 10px 40px rgba(0,0,0,.8);pointer-events:auto}
+#tip small{font:500 11px var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--gold)}
+#tip h4{margin:0;font:500 17px var(--font-display);letter-spacing:.04em;text-transform:uppercase}
+#tip p{margin:0;font-size:15px}
+#tip .do{color:var(--gold);font-weight:700}
+#tip .foot{justify-content:space-between;align-items:center}
+@media (max-width:560px){.d-pic{flex-basis:56px}.d-pic svg{width:36px;height:36px}.btn{padding:9px 10px;font-size:13.5px}.money{font-size:18px}#veil{padding:8px;align-items:flex-start}.d-top.flat .d-txt{font-size:13.5px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="hud">
+  <div class="date"><span id="date"></span><small id="dsub"></small></div>
+  <div class="gauge" id="grep"><span>Репутация <b id="repv"></b></span><div class="track"><i id="repbar"></i></div></div>
+  <div class="gauge" id="gform"><span>Формализм <b id="formv"></b></span><div class="track"><i id="formbar"></i></div></div>
+  <div class="money" id="gbud"><span id="bud"></span><small id="inc"></small></div>
+  <div class="sub" id="gprot"><span>Защищены знаниями: <b id="prot"></b></span><span>Ущерб от мошенников: <b id="dmg"></b></span></div>
+</div>
+<div class="mapbox"><div class="zoom"><button class="btn" id="zin" aria-label="Приблизить карту">+</button><button class="btn" id="zout" aria-label="Отдалить карту">−</button></div>
+<div id="tray" aria-label="Выездные группы"></div>
+<div class="mapwrap" id="wrap"><div class="mapin" id="mapin"><canvas id="cv" aria-label="Карта Новосибирской области с зонами программы"></canvas><canvas id="dv"></canvas><canvas id="ov"></canvas><div id="units"></div><div class="vig"></div></div></div></div>
+<div class="bar">
+  <button class="btn gold" id="bini">Инициативы</button>
+  <span id="gtime"><button class="btn ic" id="bpause" aria-label="Пауза"></button><button class="btn ic" id="bspeed" aria-label="Скорость"></button></span>
+  <button class="btn ic" id="bbook" aria-label="Справочник"><svg viewBox="0 0 24 24"><path d="M3 4h7a3 3 0 0 1 2 1 3 3 0 0 1 2-1h7v15h-7a2 2 0 0 0-2 1 2 2 0 0 0-2-1H3zm8 3a2 2 0 0 0-1-1H5v11h5l1 .3zm2 10.3 1-.3h5V6h-5a2 2 0 0 0-1 1z"/></svg></button>
+  <div class="news" id="news" aria-live="polite"></div>
+</div>
+<div id="veil"><div id="dlg" role="dialog" aria-modal="true"></div></div>
+<div id="tour"><div class="blk"></div><div class="blk"></div><div class="blk"></div><div class="blk"></div><div id="hole"></div><div id="spot"></div><div id="finger"><svg viewBox="0 0 24 24"><path d="M8 1h4v9h2V8h3v2h2v2h2v6l-2 5H9l-5-7v-2h3l1 1z" fill="#fff" stroke="#0b0f11" stroke-width="1.5" stroke-linejoin="round"/></svg></div><div id="tip" class="gc" role="dialog"></div></div>
+<div id="ghost"></div>
+<script>
+// Карта: упрощённые границы Новосибирской области. Население: Новосибирскстат, на 1 января 2023 г.
+const W = 1168, H = 800, HR = 16;
+const PX = (lon) => (lon - 74.9) / 10.4 * W, PY = (lat) => (57.35 - lat) / 4.15 * H;
+const OUTLINE = [[75.1,55.55],[75.25,56.2],[76.1,56.65],[76.7,57.2],[78,57.22],[79.4,57],[80.9,56.95],[81.9,56.5],[82.9,56.55],[83.5,56.05],[84.5,56.05],[85.1,55.65],[85.12,55],[85,54.4],[84.55,54],[83.9,53.8],[83.2,53.55],[82.3,53.5],[81.5,53.75],[80.3,53.9],[79.2,53.6],[78.2,53.3],[77.1,53.5],[76.4,54],[76,54.45],[75.75,54.9],[75.3,55.1]].map((p) => [PX(p[0]), PY(p[1])]);
+// t: u город, s пригород и города-спутники, r малые города и сёла. seeds: [долгота, широта, вес]
+const ZONES = [
+  { n: 'Новосибирск · правый берег', ml: 'Правый берег', at: [83.2, 55.22], t: 'u', pop: 899436, desc: 'Новосибирск: центр и правобережные районы', seeds: [[83.27, 55.2, 1]] },
+  { n: 'Новосибирск · левый берег', ml: 'Левый берег', at: [82.52, 55.0], t: 'u', pop: 490601, desc: 'Новосибирск: Ленинский и Кировский районы', seeds: [[82.55, 55, 1]] },
+  { n: 'Новосибирск · Академгородок', ml: 'Академгородок', at: [83.42, 54.87], t: 'u', pop: 245301, desc: 'Новосибирск: Советский и Первомайский районы', seeds: [[83.3, 54.86, .9]] },
+  { n: 'Обь и Кольцово · пригород', ml: 'Пригород', ms: 'Обь, Кольцово', at: [82.75, 55.66], t: 's', pop: 328435, desc: 'Новосибирский, Колыванский, Коченёвский, Мошковский районы, Обь, Кольцово', seeds: [[82.8, 55.62], [81.85, 55.1], [83.95, 55.5], [82.2, 54.62]] },
+  { n: 'Бердск · Искитим', ml: 'Бердск · Искитим', at: [83.55, 54.52], own: ['Бердск', 'Искитим'], t: 's', pop: 218518, desc: 'Бердск, Искитим, Искитимский район', seeds: [[83.3, 54.5], [83.85, 54.6]] },
+  { n: 'Черепаново · Присалаирье', ml: 'Черепаново', ms: 'Присалаирье', at: [83.37, 54.1], own: ['Черепаново'], t: 'r', pop: 104214, desc: 'Черепановский, Маслянинский, Сузунский районы', seeds: [[83.37, 54.2], [84.2, 54.3], [82.31, 53.82]] },
+  { n: 'Тогучин · восток области', ml: 'Тогучин', ms: 'восток области', at: [84.39, 55.38], own: ['Тогучин'], t: 'r', pop: 79448, desc: 'Тогучинский и Болотнинский районы', seeds: [[84.45, 55.2], [84.39, 55.7]] },
+  { n: 'Ордынское · Приобье', ml: 'Ордынское', ms: 'Приобье', at: [81.5, 54.3], own: ['Ордынское'], t: 'r', pop: 45436, desc: 'Ордынский и Кочковский районы', seeds: [[81.75, 54.35], [80.48, 54.33]] },
+  { n: 'Чулым · центр области', ml: 'Чулым', ms: 'центр области', at: [80.75, 55.25], own: ['Чулым'], t: 'r', pop: 57740, desc: 'Чулымский, Каргатский, Убинский, Доволенский районы', seeds: [[80.96, 55.1], [80.28, 55.3], [79.68, 55.5], [79.67, 54.5], [80.6, 56.2]] },
+  { n: 'Барабинск · Бараба', ml: 'Барабинск', ms: 'Бараба', at: [78.75, 55.2], own: ['Барабинск'], t: 'r', pop: 112553, desc: 'Барабинский, Куйбышевский, Здвинский, Северный районы', seeds: [[78.35, 55.35], [78.66, 54.7], [78.36, 56.35]] },
+  { n: 'Татарск · запад области', ml: 'Татарск', ms: 'запад области', at: [76.2, 55.38], own: ['Татарск'], t: 'r', pop: 106514, desc: 'Татарский, Усть-Таркский, Чановский, Венгеровский, Кыштовский, Чистоозёрный районы', seeds: [[75.97, 55.22], [76.76, 55.31], [76.75, 55.75], [76.62, 56.56], [76.58, 54.71]] },
+  { n: 'Карасук · Кулунда', ml: 'Карасук', ms: 'Кулунда', at: [78.2, 53.9], own: ['Карасук'], t: 'r', pop: 106157, desc: 'Карасукский, Баганский, Купинский, Краснозёрский районы', seeds: [[78.04, 53.73], [77.67, 54.1], [77.3, 54.37], [79.24, 53.98]] }
+];
+const TNAME = { u: 'большой город', s: 'пригород и города-спутники', r: 'малые города и сёла' };
+const TOWNS = [['Новосибирск', 82.92, 55.03, 2], ['Бердск', 83.1, 54.76, 1], ['Искитим', 83.3, 54.63, 1], ['Куйбышев', 78.31, 55.45, 1], ['Барабинск', 78.35, 55.33, 0], ['Татарск', 75.97, 55.22, 1], ['Карасук', 78.04, 53.73, 1], ['Купино', 77.3, 54.37, 0], ['Тогучин', 84.39, 55.24, 1], ['Черепаново', 83.37, 54.22, 1], ['Болотное', 84.39, 55.67, 0], ['Ордынское', 81.9, 54.37, 0], ['Чулым', 80.96, 55.1, 0], ['Каргат', 80.28, 55.19, 0], ['Сузун', 82.31, 53.79, 0], ['Маслянино', 84.2, 54.34, 0], ['Северное', 78.36, 56.35, 0], ['Кыштовка', 76.62, 56.56, 0], ['Краснозёрское', 79.24, 53.98, 0], ['Чаны', 76.76, 55.31, 0]];
+const RIVERS = [
+  { w: 4, p: [[81.2, 53.4], [81.35, 53.8]] }, { w: 13, p: [[81.35, 53.8], [81.9, 54.3], [82.5, 54.62], [82.97, 54.85]] },
+  { w: 4, p: [[82.97, 54.85], [82.9, 55.05], [82.85, 55.35], [83.3, 55.75], [83.9, 56.12], [84.5, 56.5]] },
+  { w: 2, p: [[80.8, 56], [79.6, 55.65], [78.3, 55.45], [77.2, 55.37], [76.2, 55.27], [74.9, 55.2]] },
+  { w: 2, p: [[85.4, 54.75], [84.8, 55], [84.4, 55.22], [83.7, 55.1], [83.02, 55]] },
+  { w: 2, p: [[84.7, 54.3], [83.9, 54.5], [83.3, 54.63], [83.05, 54.76]] }
+];
+const LAKES = [[77.9, 54.95, .36, .17, -.3], [77.35, 54.76, .3, .13, .2], [78.75, 55.05, .15, .08, 0], [80, 55.5, .2, .1, .1]];
+const ROADS = [
+  [[74.9, 55.15], [75.97, 55.22], [76.76, 55.31], [78.35, 55.35], [79.68, 55.3], [80.28, 55.19], [80.96, 55.1], [82.2, 55.02], [82.92, 55.03], [83.61, 55.31], [84.39, 55.67], [85.4, 55.95]],
+  [[82.92, 55.03], [83.1, 54.76], [83.3, 54.63], [83.37, 54.22], [83.5, 53.4]],
+  [[82.92, 55.03], [81.9, 54.37], [80.48, 54.33], [79.24, 53.98], [78.04, 53.73]],
+  [[75.97, 55.22], [76.58, 54.71], [77.3, 54.37], [77.67, 54.1], [78.04, 53.73]],
+  [[82.92, 55.03], [84.39, 55.24], [85.4, 55.1]], [[78.35, 55.35], [78.31, 55.45], [78.36, 56.35]]
+];
+const WT = [
+  { n: 'Звонки «из банка»', r: 'Код из СМС не называют никому. Положи трубку и сам позвони в банк по номеру на карте.' },
+  { n: 'Фишинговые ссылки', r: 'Данные карты не вводят по ссылкам из сообщений. Выплаты проверяют только в личном кабинете на портале госуслуг.' },
+  { n: 'Финансовая пирамида', r: 'Гарантия высокого дохода и просьба приводить друзей: признаки пирамиды. Компанию проверяют в реестре Банка России.' },
+  { n: 'Дорогие быстрые займы', r: 'Полная стоимость кредита указана в рамке на первой странице договора. Сравни её до подписи.' },
+  { n: 'Вербовка дропперов', r: 'Свою карту нельзя передавать другим: с 5 июля 2025 года за это введена уголовная ответственность.' },
+  { n: '«Безопасный счёт» и курьеры', r: '«Безопасных счетов» не существует. Никто не вправе требовать перевести или отдать курьеру сбережения.' }
+];
+const DIFF = {
+  easy: { n: 'Учебный', sub: '30 месяцев · около 10 минут', months: 30, goal: 60, bud: 16, dmg: .6, inc: 4.5, wave: .7, gap: [9, 13], grow: 1.25, tips: 1 },
+  normal: { n: 'Обычный', sub: '48 месяцев · около 16 минут', months: 48, inc: 3.5, wave: 1, gap: [7, 10], grow: 1 },
+  hard: { n: 'Сложный', sub: '60 месяцев · около 20 минут', months: 60, inc: 3.6, wave: 1.0, gap: [6, 9], grow: 1 }
+};
+const TABS = { edu: 'Просвещение', par: 'Партнёры', def: 'Защита' };
+// r: рост защищённости за шаг [город, пригород, село]; def: давление на волны; form: вклад в формализм
+const INI = {
+  school: { tab: 'edu', n: 'Уроки в школах и колледжах', cost: 5, r: [.3, .3, .22], form: 8, d: 'Базовый охват молодёжи и их семей по всей области.', f: 'Личный бюджет начинается с учёта: запишите доходы и расходы хотя бы за один месяц.' },
+  senior: { tab: 'edu', n: 'Занятия для старшего поколения', cost: 5, r: [.22, .22, .26], def: [.12, .12, .12], form: 4, d: 'Встречи в библиотеках и центрах соцобслуживания. Заодно ослабляют волны обмана.', f: 'Сотрудники банка и полиции не просят перевести деньги на «безопасный счёт» и не присылают курьеров за сбережениями.' },
+  work: { tab: 'edu', n: 'Финграмотность на работе', cost: 6, r: [.34, .26, .08], form: 6, d: 'Занятия на предприятиях. Сильны в городе, почти не доходят до сёл.', f: 'Финансовая подушка: запас денег на 3–6 месяцев обязательных расходов.' },
+  online: { tab: 'edu', n: 'Онлайн-курс и рассылки', cost: 4, r: [.26, .2, .06], form: 16, d: 'Дёшево и быстро, но многие проходят курс «для галочки»: формализм растёт сильнее всего.', f: 'Знание работает, когда его применяют: после занятия стоит сразу проверить свои подписки, кредиты и настройки безопасности в банке.' },
+  bus: { tab: 'edu', n: 'Автолекторий для сёл', cost: 7, r: [0, .12, .45], form: 3, d: 'Выездные занятия там, куда не доходят остальные программы.', f: 'Вклады в банках застрахованы государством на сумму до 1,4 млн ₽ в одном банке.' },
+  lib: { tab: 'par', n: 'Точки в библиотеках и МФЦ', cost: 5, r: [.12, .16, .24], form: 3, d: 'Постоянные уголки с консультациями. Лучше всего работают в малых городах.', f: 'Полная стоимость кредита указана в рамке на первой странице договора.' },
+  vol: { tab: 'par', n: 'Волонтёры финансового просвещения', cost: 5, r: [.18, .18, .18], form: -6, d: 'Студенты и активисты. Живое общение снижает формализм.', f: 'Прежде чем нести деньги в финансовую организацию, проверьте её лицензию в реестре Банка России.' },
+  cb: { tab: 'par', n: 'Соглашение с Банком России и банками', cost: 8, inc: 1.5, rep: 4, d: 'Эксперты и софинансирование: бюджет программы растёт быстрее.', f: 'Жалобу на банк, МФО или страховую компанию можно подать через интернет-приёмную Банка России.' },
+  train: { tab: 'par', n: 'Обучение педагогов и методистов', cost: 6, form: -14, d: 'Занятия ведут подготовленные люди. Сильно снижает формализм.', f: 'Финансовое просвещение не должно рекламировать конкретные продукты и компании.' },
+  audit: { tab: 'par', n: 'Тесты «до и после»', cost: 5, form: -8, rep: 2, audit: 1, d: 'Честная оценка результата. Новые программы добавляют вдвое меньше формализма.', f: 'Результат просвещения оценивают по тому, как изменилось поведение людей, а не по числу слушателей.' },
+  media: { tab: 'par', n: 'Рубрика в местных СМИ и пабликах', cost: 5, r: [.08, .08, .05], def: [.14, .14, .07], rep: 3, form: 4, d: 'Быстро предупреждает о схемах и поднимает репутацию программы.', f: 'Схемы обмана меняются, а правила защиты нет: не спешить, не сообщать коды, проверять информацию в официальном источнике.' },
+  team: { tab: 'def', n: 'Выездная группа', cost: 6, team: 1, max: 3, d: 'Эксперт, полицейский и волонтёры. Появляется в городе штаба и едет по дорогам туда, куда вы её направите. Можно собрать до трёх групп.', f: 'Если деньги уже ушли мошенникам: сразу звонить в банк, блокировать карту и писать заявление в полицию.' },
+  hotline: { tab: 'def', n: 'Горячая линия «Проверь, не мошенник ли»', cost: 7, def: [.3, .3, .22], d: 'Ослабляет волны обмана во всех районах.', f: 'Код из СМС открывает доступ к деньгам. Настоящий банк его не спрашивает.' },
+  police: { tab: 'def', n: 'Совместная работа с полицией и банками', cost: 7, tp: 3, d: 'Выездные группы гасят волны заметно быстрее.', f: 'Банк может приостановить перевод на два дня, если счёт получателя есть в базе подозрительных счетов Банка России.' },
+  alert: { tab: 'def', n: 'Оповещение о новых схемах', cost: 6, alert: 1, d: 'Новые волны начинаются слабее и реже переходят к соседям.', f: 'Тех, кто передаёт свои карты мошенникам, называют дропперами. С 5 июля 2025 года за это введена уголовная ответственность.' },
+  selfban: { tab: 'def', n: 'Кампания «Самозапрет на кредиты»', cost: 4, def: [.1, .1, .1], cut: 1, d: 'Ущерб жителей от волн снижается на 20%.', f: 'Самозапрет на кредиты бесплатно ставится на портале госуслуг или в МФЦ: мошенники не смогут оформить заём на чужое имя.' }
+};
+
+const HQN = { 0: ['Новосибирск', 'Рядом больше половины жителей области. До запада ехать дольше всего.'], 4: ['Бердск', 'Юг агломерации и дорога на Присалаирье. Близко к Новосибирску.'], 9: ['Барабинск', 'Середина Транссиба: одинаково близко до запада и до центра области.'], 8: ['Чулым', 'Центр области: до любой зоны недалеко, но своих жителей мало.'], 10: ['Татарск', 'Дальний запад. Столица области останется без быстрой помощи.'] };
+// Словарь справочника
+const GLOSS = [
+  ['Финансовая грамотность', 'Умение обращаться с деньгами: вести бюджет, копить, брать в долг без вреда для себя и распознавать обман.'],
+  ['Формализм', 'В игре: занятия «для галочки», когда людей собрали ради отчёта. Знания после таких занятий не применяют.'],
+  ['Фишинг', 'Поддельный сайт или сообщение, которое выманивает данные карты, пароли и коды.'],
+  ['Социальная инженерия', 'Обман, при котором человека уговаривают самого перевести деньги или назвать код. Давят спешкой и страхом.'],
+  ['Код из СМС', 'Одноразовый код подтверждения операции. Его не называют никому.'],
+  ['«Безопасный счёт»', 'Выдумка мошенников. Ни банк, ни полиция не просят переводить деньги на «защищённый» счёт и не присылают за ними курьеров.'],
+  ['Дроппер', 'Человек, который отдаёт свою карту или счёт для вывода украденных денег. С 5 июля 2025 года за это введена уголовная ответственность.'],
+  ['Финансовая пирамида', 'Схема, где выплаты первым участникам делают из взносов следующих. Признаки: обещание высокого гарантированного дохода и просьба приводить друзей.'],
+  ['ПСК', 'Полная стоимость кредита: все платежи по кредиту, выраженные в процентах годовых и в рублях. Указана в рамке на первой странице договора.'],
+  ['МФО', 'Микрофинансовая организация. Выдаёт небольшие займы на короткий срок, обычно дороже банковского кредита. Легальная МФО состоит в реестре Банка России.'],
+  ['Самозапрет на кредиты', 'Бесплатная отметка в кредитной истории. Пока она стоит, на человека не оформят кредит или заём.'],
+  ['Страхование вкладов', 'Государственная защита вкладов в банках: до 1,4 млн ₽ на одного вкладчика в одном банке.'],
+  ['Финансовая подушка', 'Запас денег на 3–6 месяцев обязательных расходов.'],
+  ['Приостановка перевода', 'Банк может задержать перевод на срок до двух дней, если получатель есть в базе подозрительных счетов. Это время, чтобы передумать.']
+];
+// Решения. У вариантов нет «правильного» ответа: показаны только последствия.
+// e: bud бюджет, rep репутация, form формализм, all защищённость всех, zone защищённость района, wave угроза в районе, inc доход. risk: шанс p на доп. последствия.
+const EVENTS = [
+  { id: 'report', ic: 'doc', t: 'Отчёт к совещанию у губернатора', x: () => 'Министерство просит к концу квартала показать высокий охват программы. Времени на качественные занятия не хватает.',
+    o: [{ t: 'Массовые лекции ради цифр', d: 'Собрать полные залы и отчитаться.', e: { rep: 5, form: 12, bud: -2 } },
+        { t: 'Честные цифры и план', d: 'Показать реальный охват и объяснить, что будет дальше.', e: { rep: -3, form: -5 } },
+        { t: 'Попросить перенести срок', d: 'Выиграть время для нормальной работы.', e: { form: -2, risk: { p: .5, rep: -5, txt: 'Может ухудшить репутацию' } } }],
+    f: 'Результат просвещения оценивают по тому, как изменилось поведение людей, а не по числу слушателей.' },
+  { id: 'sponsor', ic: 'coin', t: 'Банк предлагает спонсорство', x: () => 'Крупный банк готов оплатить занятия, если на них будут рассказывать о его кредитных картах.',
+    o: [{ t: 'Принять деньги с рекламой', d: 'Бюджет вырастет, но занятия превратятся в презентацию продукта.', e: { bud: 9, rep: -7, form: 6 } },
+        { t: 'Принять только без рекламы', d: 'Предложить банку участие экспертами, без продвижения продуктов.', e: { rep: 2, risk: { p: .5, bud: 4, txt: 'Банк может согласиться и дать часть денег' } } },
+        { t: 'Отказаться', d: 'Сохранить независимость программы.', e: { rep: 3 } }],
+    f: 'Финансовое просвещение не должно рекламировать конкретные продукты и компании.' },
+  { id: 'pyramid', ic: 'pyr', wt: 2, t: '«Инвестклуб» собирает вкладчиков', x: (n) => `В зоне «${n}» новый «инвестиционный клуб» обещает 30% в месяц и бонусы за приведённых друзей.`,
+    o: [{ t: 'Срочная кампания о признаках пирамиды', d: 'Листовки, встречи и посты в местных пабликах.', e: { bud: -3, wave: -14, zone: 4 } },
+        { t: 'Передать материалы в Банк России и ждать', d: 'Действовать строго по процедуре. Проверка займёт время.', e: { rep: 3, wave: 9 } },
+        { t: 'Публично назвать клуб мошенниками', d: 'Ударить быстро, не дожидаясь проверки.', e: { wave: -20, risk: { p: .4, rep: -8, txt: 'Может обернуться жалобой и ударить по репутации' } } }],
+    f: 'Гарантия высокого дохода и просьба приводить друзей: признаки финансовой пирамиды. Банк России публикует список компаний с признаками нелегальной деятельности.' },
+  { id: 'dropper', ic: 'card', wt: 4, zt: 'u', t: 'Студентам предлагают «сдать карту в аренду»', x: (n) => `В студенческих чатах (зона «${n}») платят 5 000 ₽ за оформленную карту и доступ к ней.`,
+    o: [{ t: 'Лекции в вузах вместе с полицией', d: 'Дорого и медленно, зато с разбором реальных дел.', e: { bud: -3, zone: 6, wave: -8 } },
+        { t: 'Ролики от студентов-блогеров', d: 'Дёшево и быстро, но без контроля содержания.', e: { bud: -1, zone: 3, form: 4 } },
+        { t: 'Плакаты «За карту сядешь»', d: 'Запугать и закрыть вопрос.', e: { wave: -10, rep: -4 } }],
+    f: 'Тех, кто передаёт свои карты для вывода похищенных денег, называют дропперами. С 5 июля 2025 года за это введена уголовная ответственность.' },
+  { id: 'courier', ic: 'phone', wt: 5, t: 'Курьеры забирают сбережения у пожилых', x: (n) => `В зоне «${n}» пенсионерам звонят «следователи» и убеждают отдать деньги курьеру «для проверки».`,
+    o: [{ t: 'Обход пенсионеров с соцработниками', d: 'Личный разговор с каждым, кто в группе риска.', e: { bud: -4, zone: 7, wave: -10 } },
+        { t: 'Памятки в квитанциях ЖКХ', d: 'Охватит всю область, но прочитают не все.', e: { bud: -2, all: 2, form: 3 } },
+        { t: 'Попросить банки чаще блокировать переводы', d: 'Сработает быстро, но под блокировки попадут и честные операции.', e: { wave: -13, rep: -4 } }],
+    f: '«Безопасных счетов» не существует. Сотрудники полиции и банков не забирают деньги через курьеров.' },
+  { id: 'loans', ic: 'coin', wt: 3, t: 'Перед праздниками растёт спрос на займы', x: (n) => `В зоне «${n}» на каждом столбе реклама: «Деньги за 5 минут без справок».`,
+    o: [{ t: 'Кампания «Посчитай переплату»', d: 'Учить сравнивать полную стоимость кредита.', e: { bud: -3, all: 2, zone: 4 } },
+        { t: 'Продвигать самозапрет на кредиты', d: 'Защитит от займов, оформленных мошенниками, но не от собственных.', e: { bud: -2, wave: -6 } },
+        { t: 'Сберечь бюджет', d: 'Не тратить деньги до конца года.', e: { bud: 1, wave: 8, rep: -2 } }],
+    f: 'Полная стоимость кредита (ПСК) указана в рамке на первой странице договора. Самозапрет на кредиты бесплатно ставится на портале госуслуг или в МФЦ.' },
+  { id: 'teachers', ic: 'people', need: 'school', t: 'Учителя жалуются на нагрузку', x: () => 'Уроки финансовой грамотности добавили к основной работе. Часть педагогов проводит их по бумажке.',
+    o: [{ t: 'Доплаты из бюджета программы', d: 'Учителя получают время и мотивацию.', e: { bud: -4, form: -9 } },
+        { t: 'Сократить курс до двух уроков', d: 'Меньше нагрузки, меньше знаний.', e: { form: -4, all: -2 } },
+        { t: 'Обязать приказом', d: 'Уроки будут проведены в полном объёме. На бумаге.', e: { form: 13, rep: -2 } }],
+    f: 'Привычка сильнее лекции: финансовые навыки закрепляются, когда человек сам ведёт бюджет и ставит цель накопления.' },
+  { id: 'blogger', ic: 'mega', t: 'Блогер предлагает сотрудничество', x: () => 'Популярный новосибирский блогер готов снять серию роликов о деньгах. Раньше он рекламировал сомнительные «инвестпроекты».',
+    o: [{ t: 'Заказать серию роликов', d: 'Большой охват среди молодёжи.', e: { bud: -4, all: 3, risk: { p: .5, rep: -7, txt: 'Прошлая реклама блогера может всплыть' } } },
+        { t: 'Сначала проверить его репутацию', d: 'Потратить время и немного денег на проверку.', e: { bud: -1, all: 1, rep: 1 } },
+        { t: 'Отказаться', d: 'Не связывать программу с чужой репутацией.', e: { rep: 1 } }],
+    f: 'Советы блогеров о вложениях не являются финансовой консультацией. Высокий доход всегда означает высокий риск.' },
+  { id: 'leak', ic: 'phone', wt: 0, t: 'Утечка базы клиентов магазина', x: (n) => `В зоне «${n}» мошенники звонят людям, называя их по имени и зная последние покупки.`,
+    o: [{ t: 'Экстренное оповещение через СМИ и чаты', d: 'Все узнают о схеме за пару дней.', e: { bud: -2, wave: -10 } },
+        { t: 'Точечно предупредить через банки', d: 'Аккуратно, без паники, но не все получат сообщение.', e: { wave: -5, rep: 2 } },
+        { t: 'Не поднимать шум', d: 'Чтобы не пугать людей и не подсказывать схему.', e: { wave: 11, risk: { p: .5, rep: -5, txt: 'Молчание может ударить по репутации' } } }],
+    f: 'Мошенник может знать имя, адрес и покупки. Это не делает его сотрудником банка: код из СМС не называют никому.' },
+  { id: 'village', ic: 'people', zt: 'r', t: 'В сёлах нет связи для онлайн-занятий', x: (n) => `Главы поселений в зоне «${n}» пишут: интернет слабый, онлайн-курс у людей не открывается.`,
+    o: [{ t: 'Печатные памятки через почту', d: 'Дойдут до каждого дома.', e: { bud: -3, zone: 6 } },
+        { t: 'Занятия на сельских сходах', d: 'Попросить глав поселений провести встречи самим.', e: { zone: 4, form: 5 } },
+        { t: 'Сосредоточиться на городах', d: 'Там живёт большинство жителей области.', e: { zone: -4, rep: -2, bud: 2 } }],
+    f: 'Вклады в банках застрахованы государством на сумму до 1,4 млн ₽ в одном банке.' },
+  { id: 'grant', ic: 'doc', t: 'Конкурс на федеральный грант', x: () => 'Можно подать заявку на грант. Подготовка отнимет силы у команды на месяц.',
+    o: [{ t: 'Подать заявку всей командой', d: 'Шанс на крупные деньги ценой текущей работы.', e: { all: -2, risk: { p: .6, bud: 10, txt: 'Грант могут одобрить' } } },
+        { t: 'Подать небольшую заявку', d: 'Скромная сумма без отрыва от работы.', e: { bud: 3 } },
+        { t: 'Не участвовать', d: 'Вся команда остаётся в районах.', e: { all: 1 } }],
+    f: 'Программу, которую легко повторить в другом регионе, проще масштабировать. Поэтому материалы стоит делать открытыми.' },
+  { id: 'phish', ic: 'card', wt: 1, t: 'Поддельный сайт «выплат»', x: (n) => `Жителям зоны «${n}» приходят сообщения о «новой выплате» со ссылкой на сайт, похожий на Госуслуги.`,
+    o: [{ t: 'Разбор схемы на местном ТВ и в пабликах', d: 'Показать, как отличить поддельный сайт.', e: { bud: -2, wave: -9, zone: 3 } },
+        { t: 'Добиться блокировки сайта', d: 'Сайт закроют, но мошенники откроют новый.', e: { wave: -12, risk: { p: .5, wave: 9, txt: 'Схема может вернуться под другим адресом' } } },
+        { t: 'Сделать тренажёр «Найди подделку»', d: 'Долго и дорого, зато навык остаётся.', e: { bud: -4, all: 3 } }],
+    f: 'Данные карты не вводят по ссылкам из сообщений. Выплаты проверяют только в личном кабинете на портале госуслуг.' }
+];
+
+// Плашки на карте: малые новости. k: t угроза, o возможность. e — если откликнуться, miss — если пропустить.
+const BUBS = [
+  { id: 'sms', k: 't', wt: 1, t: 'Рассылка «Ваша карта заблокирована»', x: (n) => `Жителям зоны «${n}» приходят сообщения со ссылкой «для разблокировки карты».`, act: 'Предупредить в местных чатах', e: { bud: -1, zone: 3 }, miss: { wave: 8 }, ml: 'начнётся волна фишинга', ok: 'жителей предупредили о рассылке.', mt: 'рассылку пропустили, началась волна.', f: 'Банк не присылает ссылок для «разблокировки». Если пришло такое сообщение, позвоните в банк по номеру на карте.' },
+  { id: 'call', k: 't', wt: 0, t: 'Жалоба: звонили «из службы безопасности»', x: (n) => `Житель зоны «${n}» рассказал, что ему звонили от имени банка и просили назвать код.`, act: 'Разобрать случай на занятии', e: { zone: 2, rep: 1 }, miss: { wave: 6 }, ml: 'звонки станут массовыми', ok: 'случай разобрали на занятии.', mt: 'жалобу пропустили, звонки стали массовыми.', f: 'Код из СМС не называют никому, даже сотруднику банка. Положите трубку и перезвоните в банк сами.' },
+  { id: 'ad', k: 't', wt: 2, t: 'Реклама «Доход 40% в месяц»', x: (n) => `В зоне «${n}» на остановках появились объявления «инвестиционного клуба».`, act: 'Сообщить в Банк России', e: { bud: -2, rep: 2, zone: 2 }, miss: { wave: 10 }, ml: 'клуб начнёт собирать деньги', ok: 'о «клубе» сообщили регулятору.', mt: 'рекламу пропустили, «клуб» собирает деньги.', f: 'Гарантия высокого дохода без риска и бонусы за приведённых друзей: признаки финансовой пирамиды.' },
+  { id: 'mfo', k: 't', wt: 3, t: 'У рынка открылись «Займы за 5 минут»', x: (n) => `В зоне «${n}» людям перед зарплатой предлагают быстрые деньги без справок.`, act: 'Раздать памятки о полной стоимости', e: { bud: -1, zone: 3 }, miss: { wave: 7 }, ml: 'люди наберут дорогих займов', ok: 'у рынка раздали памятки.', mt: 'пункт займов оставили без внимания.', f: 'Полная стоимость кредита указана в рамке на первой странице договора. Её сравнивают до подписи.' },
+  { id: 'fair', k: 'o', t: 'Школа зовёт на ярмарку', x: (n) => `Школа в зоне «${n}» просит провести финансовую игру на ярмарке.`, act: 'Провести игру', e: { bud: -1, zone: 5 }, ml: 'возможность пропадёт', ok: 'на ярмарке провели игру.', mt: 'ярмарка прошла без вас.', f: 'В игре правила обращения с деньгами запоминаются лучше, чем на лекции.' },
+  { id: 'grant', k: 'o', t: 'Предприниматель предлагает помощь', x: (n) => `Владелец пекарни в зоне «${n}» готов поддержать программу. Условий и рекламы не просит.`, act: 'Принять помощь', e: { bud: 3 }, ml: 'предложение уйдёт', ok: 'программа получила поддержку.', mt: 'предложение осталось без ответа.', f: 'Помощь без условий не делает просвещение рекламой. Реклама начинается там, где продвигают конкретный продукт.' },
+  { id: 'tv', k: 'o', t: 'Местное ТВ просит комментарий', x: (n) => `Телеканал в зоне «${n}» готовит сюжет о мошенниках и ждёт эксперта программы.`, act: 'Дать комментарий', e: { rep: 3, all: 1 }, ml: 'сюжет выйдет без вас', ok: 'в эфире рассказали о правилах защиты.', mt: 'сюжет вышел без эксперта.', f: 'Схемы обмана меняются, а правила защиты нет: не спешить, не сообщать коды, проверять информацию.' },
+  { id: 'vol', k: 'o', t: 'Студенты хотят помогать', x: (n) => `Группа студентов в зоне «${n}» просится в волонтёры программы.`, act: 'Принять волонтёров', e: { form: -4, zone: 2 }, ml: 'студенты найдут другое дело', ok: 'волонтёры вышли на занятия.', mt: 'студентам никто не ответил.', f: 'Живой разговор с ровесником работает лучше обязательной лекции.' }
+];
+// Геометрия шестиугольников и модель игры. Без DOM, чтобы баланс можно было прогонять отдельно.
+const HEX = [], ZG = ZONES.map(() => ({ hex: [], edges: [], adj: [] }));
+const TOT = ZONES.reduce((a, z) => a + z.pop, 0), TI = { u: 0, s: 1, r: 2 };
+const rnd = (n) => Math.floor(Math.random() * n), clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
+function inPoly(x, y) { let c = false; for (let i = 0, j = OUTLINE.length - 1; i < OUTLINE.length; j = i++) { const a = OUTLINE[i], b = OUTLINE[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; }
+const corner = (h, i) => { const a = Math.PI / 180 * (60 * i - 90); return [h.x + HR * Math.cos(a), h.y + HR * Math.sin(a)]; };
+(function buildGeo() {
+  const w = Math.sqrt(3) * HR, rh = 1.5 * HR, id = {};
+  const seeds = []; ZONES.forEach((z, zi) => z.seeds.forEach((s) => seeds.push([PX(s[0]), PY(s[1]), s[2] || 1, zi])));
+  for (let r = 0; r * rh < H + HR; r++) for (let c = 0; c * w < W + w; c++) {
+    const x = c * w + (r % 2 ? w / 2 : 0), y = r * rh; if (!inPoly(x, y)) continue;
+    let best = 1e9, zi = 0; seeds.forEach((s) => { const d = Math.hypot(x - s[0], y - s[1]) / s[2]; if (d < best) { best = d; zi = s[3]; } });
+    id[r + ',' + c] = HEX.length; HEX.push({ x, y, r, c, z: zi });
+  }
+  HEX.forEach((h, k) => {
+    const o = h.r % 2, N = [[-1, o], [0, 1], [1, o], [1, o - 1], [0, -1], [-1, o - 1]];
+    ZG[h.z].hex.push(k);
+    N.forEach((d, e) => { const j = id[(h.r + d[0]) + ',' + (h.c + d[1])], zj = j == null ? -1 : HEX[j].z;
+      if (zj === h.z) return; const a = corner(h, e), b = corner(h, (e + 1) % 6); ZG[h.z].edges.push([a[0], a[1], b[0], b[1]]);
+      if (zj >= 0 && !ZG[h.z].adj.includes(zj)) ZG[h.z].adj.push(zj); });
+  });
+  ZG.forEach((g) => { g.cx = g.hex.reduce((a, k) => a + HEX[k].x, 0) / g.hex.length; g.cy = g.hex.reduce((a, k) => a + HEX[k].y, 0) / g.hex.length;
+    g.hex.sort((a, b) => Math.hypot(HEX[a].x - g.cx, HEX[a].y - g.cy) - Math.hypot(HEX[b].x - g.cx, HEX[b].y - g.cy)); });
+})();
+
+// Опорные точки зон и сеть дорог между ними: по ней ездят выездные группы
+const ZA = ZONES.map((z) => [PX(z.at[0]), PY(z.at[1])]), hd = (i, j) => Math.hypot(ZA[i][0] - ZA[j][0], ZA[i][1] - ZA[j][1]);
+const LINKS = []; ZG.forEach((g, i) => g.adj.forEach((j) => { if (j > i && !ZONES.some((z, k) => k !== i && k !== j && hd(i, k) + hd(k, j) < hd(i, j) * 1.22)) LINKS.push([i, j]); }));
+function route(a, b) { const dist = ZONES.map(() => 1e9), prev = ZONES.map(() => -1), done = {}; dist[a] = 0;
+  for (;;) { let u = -1; dist.forEach((d, i) => { if (!done[i] && (u < 0 || d < dist[u])) u = i; }); if (u < 0 || u === b || dist[u] >= 1e9) break; done[u] = 1;
+    LINKS.forEach((l) => { const v = l[0] === u ? l[1] : l[1] === u ? l[0] : -1; if (v >= 0 && dist[u] + hd(u, v) < dist[v]) { dist[v] = dist[u] + hd(u, v); prev[v] = u; } }); }
+  const r = [b]; while (r[0] !== a && prev[r[0]] >= 0) r.unshift(prev[r[0]]); return r; }
+const ROMAN = ['I', 'II', 'III'], HQS = [0, 4, 9, 8, 10];
+let S = null;
+function fresh(dk, hq = 0) {
+  return { v: 5, bub: [], nextBub: 9 + rnd(6), te: -1, dk, m: 0, t: 0, tk: 0, hq, bud: DIFF[dk].bud || 10, rep: 60, form: 10, dmg: 0, inc: 0, z: ZONES.map((z, i) => ({ st: 4 + rnd(8) + (i === hq ? 10 : 0), w: 0, wt: 0, wo: 0, pr: 0 })), teams: [], got: {}, nb: { edu: 0, par: 0, def: 0 }, nbuy: 0,
+    nextWave: 10 + rnd(5), nextEv: 2, used: {}, ev: null, facts: [], news: 'Программа начала работу.', phase: 'play', speed: 1, paused: false, tut: 0, tp: 0, tz: 0, cleared: 0, waves: 0, sel: -1 };
+}
+const D = () => DIFF[S.dk];
+function cost(id) { const I = INI[id]; return Math.round((I.cost + (I.team ? S.teams.length * 3 : 0)) * (1 + 0.1 * S.nb[I.tab] + 0.03 * S.nbuy)); }
+const owned = (id) => (INI[id].team ? S.teams.length >= INI[id].max : !!S.got[id]);
+const canBuy = (id) => !owned(id) && S.bud >= cost(id);
+function fact(f) { if (f && !S.facts.some((x) => x.slice(0, 18) === f.slice(0, 18))) S.facts.push(f); }
+function buy(id) {
+  const I = INI[id]; if (!canBuy(id)) return false; S.bud -= cost(id); S.nb[I.tab]++; S.nbuy++;
+  if (I.team) S.teams.push({ z: S.hq, at: S.hq, last: S.hq, x: ZA[S.hq][0], y: ZA[S.hq][1], path: null, d: 0 }); else S.got[id] = 1;
+  if (I.form) S.form = clamp(S.form + (I.form > 0 && S.got.audit ? I.form / 2 : I.form));
+  S.rep = clamp(S.rep + (I.rep || 0)); S.inc += I.inc || 0; fact(I.f); S.news = `Запущено: ${I.n}.`; return true;
+}
+function startWave(i, str, wt) { const z = S.z[i]; z.w = clamp(str); z.wt = wt == null ? rnd(WT.length) : wt; z.wo = ZG[i].hex[rnd(ZG[i].hex.length)]; S.waves++; S.news = `${ZONES[i].n}: началась волна «${WT[z.wt].n}».`; }
+function endWave(i) { S.z[i].w = 0; S.rep = clamp(S.rep + 1); S.cleared++; S.news = `${ZONES[i].n}: волна мошенничества остановлена.`; }
+function tick() {
+  const d = D(), R = [0, 0, 0], DF = [0, 0, 0], eff = (1 - S.form / 140) * d.grow, tp = 2.2 + (S.got.police ? 1.3 : 0);
+  Object.keys(S.got).forEach((id) => { const I = INI[id]; for (let k = 0; k < 3; k++) { R[k] += I.r ? I.r[k] : 0; DF[k] += I.def ? I.def[k] : 0; } });
+  let loss = 0, any = false, born = -1, flee = null;
+  S.z.forEach((z, i) => {
+    const ti = TI[ZONES[i].t], here = S.teams.filter((t) => t.at === i).length;
+    z.st = clamp(z.st + R[ti] * eff * (1 - z.st / 115) + here * 0.35 - (z.w > 0 ? z.w * 0.014 : 0));
+    if (z.w > 0) {
+      z.w += d.wave * (0.8 + 0.014 * z.w) * (1 - z.st / 140) - DF[ti] - here * tp;
+      if (z.w <= 0) endWave(i);
+      else { any = true; z.w = Math.min(100, z.w); S.dmg += z.w / 100 * ZONES[i].pop / 1000 * 0.035 * (d.dmg || 1) * (S.got.selfban ? 0.8 : 1); loss += z.w / 100 * (0.35 + ZONES[i].pop / TOT * 2.2);
+        if (z.w >= 50 && Math.random() < 0.1 * (S.got.alert ? 0.5 : 1)) { const free = ZG[i].adj.filter((j) => S.z[j].w <= 0); if (free.length) { born = free[rnd(free.length)]; startWave(born, 14, z.wt); } }
+        else if (here && !flee && z.w > 8 && z.w < 60 && Math.random() < 0.07 * (S.got.alert ? 0.5 : 1)) { const free = ZG[i].adj.filter((j) => S.z[j].w <= 0 && !S.teams.some((t) => t.at === j || t.z === j));
+          if (free.length) { const j = free[rnd(free.length)], y = S.z[j]; y.w = z.w * 0.8; y.wt = z.wt; y.wo = ZG[j].hex[rnd(ZG[j].hex.length)]; z.w = 0; flee = [i, j]; S.news = `Мошенники сбежали: ${ZONES[i].ml} → ${ZONES[j].ml}.`; } } }
+    }
+    if (!z.pr && z.st >= 75) { z.pr = 1; S.rep = clamp(S.rep + 3); S.news = `${ZONES[i].n}: район защищён знаниями.`; }
+  });
+  S.form = clamp(S.form + (S.nbuy ? (S.got.audit ? 0.04 : 0.12) : 0));
+  S.rep = clamp(S.rep - loss * 0.45 - Math.max(0, S.form - 40) * 0.012 + (any ? 0 : 0.06));
+  if (--S.nextWave <= 0) {
+    const pool = S.z.map((z, i) => (z.w > 0 ? 0 : (120 - z.st) * Math.sqrt(ZONES[i].pop))); let s = pool.reduce((a, b) => a + b, 0) * Math.random(), i = 0;
+    while (i < pool.length - 1 && (s -= pool[i]) > 0) i++;
+    if (pool[i] > 0) { startWave(i, (18 + rnd(10)) * d.wave * (S.got.alert ? 0.6 : 1)); born = i; }
+    S.nextWave = d.gap[0] + rnd(d.gap[1] - d.gap[0] + 1);
+  }
+  let bubMiss = null, bubNew = null;
+  S.bub = S.bub.filter((b) => { if (--b.ttl > 0) return true; const B = BUBS.find((x) => x.id === b.id); if (B.miss) applyEff(B.miss, b.z, B.wt); S.news = `${ZONES[b.z].ml}: ${B.mt}`; bubMiss = b; return false; });
+  if (--S.nextBub <= 0) { S.nextBub = 9 + rnd(8); const B = BUBS[rnd(BUBS.length)], zs = ZONES.map((z, i) => i).filter((i) => S.z[i].w <= 0 && !S.bub.some((b) => b.z === i));
+    if (S.bub.length < 2 && zs.length && !S.bub.some((b) => b.id === B.id)) { bubNew = { id: B.id, z: zs[rnd(zs.length)], ttl: 6, max: 6 }; S.bub.push(bubNew); } }
+  S.tk++; let month = false; if (++S.t >= 4) { S.t = 0; S.m++; S.bud += d.inc + S.inc; month = true; }
+  return { month, born, flee, bubNew, bubMiss };
+}
+const protectedPop = () => Math.round(S.z.reduce((a, z, i) => a + ZONES[i].pop * z.st / 100, 0));
+const allSafe = () => S.z.every((z) => z.st >= 75 && z.w <= 0);
+const outcome = () => (S.rep <= 0 ? 'lose' : allSafe() ? 'win' : S.m >= D().months ? 'time' : null);
+function pickEvent() {
+  if (S.m < S.nextEv) return null;
+  const pool = EVENTS.filter((e) => !S.used[e.id] && (!e.need || S.got[e.need])); if (!pool.length) return null;
+  const e = pool[rnd(pool.length)], zs = ZONES.map((z, i) => i).filter((i) => !e.zt || ZONES[i].t === e.zt);
+  S.used[e.id] = 1; S.nextEv = S.m + 2 + rnd(2); S.ev = { id: e.id, z: zs[rnd(zs.length)] }; return e;
+}
+function applyEff(e, zi, wt) {
+  if (e.bud) S.bud += e.bud; if (e.rep) S.rep = clamp(S.rep + e.rep); if (e.form) S.form = clamp(S.form + e.form); if (e.inc) S.inc += e.inc;
+  if (e.all) S.z.forEach((z) => { z.st = clamp(z.st + e.all); }); if (e.zone) S.z[zi].st = clamp(S.z[zi].st + e.zone);
+  if (e.wave) { const z = S.z[zi]; if (z.w <= 0) { if (e.wave > 0) startWave(zi, e.wave + 8, wt); } else { z.w += e.wave; if (z.w <= 0) endWave(zi); } }
+}
+function choose(ev, k) { const o = ev.o[k], zi = S.ev.z; applyEff(o.e, zi, ev.wt); let hit = null; if (o.e.risk) { hit = Math.random() < o.e.risk.p; if (hit) applyEff(o.e.risk, zi, ev.wt); } fact(ev.f); S.ev = null; return hit; }
+function sendTeam(k, zi) { const t = S.teams[k]; if (t.z === zi) return; t.z = zi; t.at = -1; t.d = 0; t.path = [[t.x, t.y]].concat(route(t.last, zi).map((i) => ZA[i])); S.news = `Группа ${ROMAN[k]} выехала: ${ZONES[zi].n}.`; }
+function arrive(k) { const t = S.teams[k]; t.at = t.last = t.z; t.path = null; t.x = ZA[t.z][0]; t.y = ZA[t.z][1]; S.news = `Группа ${ROMAN[k]} на месте: ${ZONES[t.z].n}.`; }
+// Движение по дорогам: dist в пикселях карты. Возвращает true, если кто-то едет.
+function moveTeams(dist) { let mv = false; S.teams.forEach((t, k) => { if (!t.path) return; mv = true; t.d += dist; let d = t.d;
+  for (let i = 1; i < t.path.length; i++) { const a = t.path[i - 1], b = t.path[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (d <= L || i === t.path.length - 1) { const f = L ? Math.min(1, d / L) : 1; t.x = a[0] + (b[0] - a[0]) * f; t.y = a[1] + (b[1] - a[1]) * f; if (d >= L && i === t.path.length - 1) arrive(k); else if (i > 1) { const zi = ZA.findIndex((p) => p === a); if (zi >= 0) t.last = zi; } return; } d -= L; } }); return mv; }
+function addBub(id, z) { const b = { id, z, ttl: 6, max: 6 }; S.bub.push(b); return b; }
+function answerBub(b) { const B = BUBS.find((x) => x.id === b.id), i = S.bub.indexOf(b); if (i < 0 || (B.e.bud < 0 && S.bud < -B.e.bud)) return false; applyEff(B.e, b.z, B.wt); fact(B.f); S.bub.splice(i, 1); S.news = `${ZONES[b.z].ml}: ${B.ok}`; return true; }
+// Отрисовка в три слоя: пиксельная карта (низкое разрешение, без сглаживания), чёткий слой границ и подписей, значки групп (DOM).
+const PS = 2, PW = W / PS, PH = H / PS, SC = 2;
+let cv, ctx, ov, octx, tint, tctx, clouds, T = null;
+const SEAS = [null, null, null, null], FX = [];
+const hsh = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+function vnoise(x, y) { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  return (hsh(xi, yi) * (1 - u) + hsh(xi + 1, yi) * u) * (1 - v) + (hsh(xi, yi + 1) * (1 - u) + hsh(xi + 1, yi + 1) * u) * v; }
+const fbm = (x, y) => vnoise(x, y) * 0.5 + vnoise(x * 2.1, y * 2.1) * 0.27 + vnoise(x * 4.3, y * 4.3) * 0.15 + vnoise(x * 8.7, y * 8.7) * 0.08;
+const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+function line(c, pts) { c.beginPath(); pts.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); }
+function smooth(c, pts) { c.beginPath(); const n = pts.length, mid = (i) => [(pts[i % n][0] + pts[(i + 1) % n][0]) / 2, (pts[i % n][1] + pts[(i + 1) % n][1]) / 2];
+  const m0 = mid(0); c.moveTo(m0[0], m0[1]); for (let i = 1; i <= n; i++) { const p = pts[i % n], m = mid(i); c.quadraticCurveTo(p[0], p[1], m[0], m[1]); } c.closePath(); }
+function curve(c, pts) { c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length - 1; i++) c.quadraticCurveTo(pts[i][0], pts[i][1], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2); const l = pts[pts.length - 1]; c.lineTo(l[0], l[1]); }
+function hexPath(c, h, r) { c.moveTo(h.x, h.y - r); for (let i = 1; i < 6; i++) { const a = Math.PI / 180 * (60 * i - 90); c.lineTo(h.x + r * Math.cos(a), h.y + r * Math.sin(a)); } c.closePath(); }
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const P = (p) => [PX(p[0]), PY(p[1])];
+function lakePts(l) { const cx = PX(l[0]), cy = PY(l[1]), rx = l[2] / 10.4 * W, ry = l[3] / 4.15 * H, pts = [], ca = Math.cos(l[4]), sa = Math.sin(l[4]);
+  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, k = 0.78 + hsh(i * 3.1 + l[0], l[1]) * 0.44, ex = Math.cos(a) * rx * k, ey = Math.sin(a) * ry * k; pts.push([cx + ex * ca - ey * sa, cy + ex * sa + ey * ca]); } return pts; }
+const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+
+// Палитры сезонов: зима, весна, лето, осень
+const PAL = [
+  { steppe: [220, 226, 228], farm: [232, 236, 238], forest: [178, 192, 190], swamp: [204, 214, 218], water: [198, 216, 228], water2: [214, 228, 236], shore: [230, 236, 240], road: [188, 184, 176], sl: 0.8, conif: ['#2f5a44', '#3a6650', '#27503c'], cap: '#eef3f4', birch: ['#8d8478', '#9a9084'], fields: null, snow: 1 },
+  { steppe: [160, 152, 102], farm: [134, 150, 92], forest: [86, 112, 76], swamp: [92, 114, 104], water: [58, 120, 156], water2: [96, 156, 186], shore: [176, 166, 124], road: [214, 200, 158], sl: 1, conif: ['#2f5f38', '#37693c', '#2a5433'], cap: '#5c8a52', birch: ['#86a860', '#93b26a'], fields: ['#7d9a56', '#6f8f4c', '#86a05a', '#8fae62', '#79964e', '#93a860'] },
+  { steppe: [182, 172, 106], farm: [142, 162, 90], forest: [74, 112, 68], swamp: [96, 124, 106], water: [63, 134, 166], water2: [110, 176, 200], shore: [201, 189, 142], road: [228, 214, 168], sl: 1, conif: ['#2f5f38', '#37693c', '#2a5433'], cap: '#5c8a52', birch: ['#5f8f45', '#6c9a4c'], fields: ['#d6c56e', '#c2b257', '#9db458', '#86a44c', '#b0935c', '#dccf86'] },
+  { steppe: [178, 152, 92], farm: [170, 146, 80], forest: [124, 108, 62], swamp: [112, 112, 90], water: [60, 116, 150], water2: [100, 150, 178], shore: [190, 172, 124], road: [220, 204, 160], sl: 1, conif: ['#2f5f38', '#37693c', '#2a5433'], cap: '#5c8a52', birch: ['#d9a336', '#c9862c', '#e0b84a'], fields: ['#c9a24e', '#a8843e', '#8a6a3a', '#d8be6a', '#b89548', '#96743c'] }
+];
+const ROOFS = [['#c9684a', '#7a3a2a'], ['#d48a55', '#8a5632'], ['#a8adb3', '#5f666e'], ['#8fa0ad', '#4f5f6a'], ['#b8503c', '#6e2c22'], ['#d9c9a0', '#8f805c']];
+const BLOCKS = [['#dcd8cc', '#8f8b80'], ['#c8ccd0', '#7c8188'], ['#e6dcc0', '#9a9076'], ['#b9c2c9', '#6c7680'], ['#d2c8b8', '#877d6e'], ['#c0c6cc', '#737b84']];
+const CARS = ['#f4f1e6', '#d93a2b', '#f0c33c', '#2b6fb8', '#20242a', '#e8e8ee'];
+
+// Один раз: рельеф, маски воды и дорог, места домов, деревьев и полей
+function prep() {
+  buildRails();
+  const n = PW * PH, F = new Float32Array(n), N2 = new Float32Array(n), SWM = new Float32Array(n), SL = new Float32Array(n);
+  for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) { const X = x * PS, Y = y * PS, nn = fbm(X * 0.011, Y * 0.011), n2 = fbm(X * 0.035 + 40, Y * 0.035 + 9), east = sstep(0.74, 1, X / W + (nn - 0.5) * 0.25), north = sstep(0.5, 0.12, Y / H + (nn - 0.5) * 0.3), i = y * PW + x;
+    F[i] = Math.max(0, Math.min(1, north * 1.15 + east * 0.9 + (nn - 0.5) * 0.7)); N2[i] = n2; SWM[i] = north * sstep(0.4, 0.7, n2); SL[i] = (fbm(x * 0.05 + 3, y * 0.05) - fbm(x * 0.05 + 3.12, y * 0.05 + 0.12)) * (1.2 + east * 6.5); }
+  const mask = (fn) => { const c = mkCanvas(PW, PH), g = c.getContext('2d'); g.scale(1 / PS, 1 / PS); g.lineCap = 'round'; g.lineJoin = 'round'; fn(g); const d = g.getImageData(0, 0, PW, PH).data, m = new Uint8Array(n); for (let i = 0; i < n; i++) m[i] = d[i * 4 + 3] > 110 ? 1 : 0; return m; };
+  const IN = mask((g) => { smooth(g, OUTLINE); g.fill(); });
+  const WM = mask((g) => { LAKES.forEach((l) => { smooth(g, lakePts(l)); g.fill(); }); RIVERS.forEach((r) => { curve(g, r.p.map(P)); g.lineWidth = Math.max(3, r.w); g.stroke(); }); });
+  const RD = mask((g) => { ROADS.forEach((r, i) => { line(g, r.map(P)); g.lineWidth = i ? 2.8 : 3.8; g.stroke(); }); LINKS.forEach((l) => { line(g, [ZA[l[0]], ZA[l[1]]]); g.lineWidth = 2.8; g.stroke(); }); });
+  const RL = mask((g) => { RAILS.forEach((r) => { line(g, r.lg); g.lineWidth = 2.8; g.stroke(); }); });
+  const SH = new Uint8Array(n); for (let y = 1; y < PH - 1; y++) for (let x = 1; x < PW - 1; x++) { const i = y * PW + x; if (!WM[i] && (WM[i - 1] || WM[i + 1] || WM[i - PW] || WM[i + PW])) SH[i] = 1; }
+  const R = rng(20261113), occ = new Uint8Array(n), ok = (x, y) => x >= 1 && y >= 1 && x < PW - 2 && y < PH - 2 && IN[(y | 0) * PW + (x | 0)] && !WM[(y | 0) * PW + (x | 0)];
+  const blds = [], put = (x, y, big, tall) => { x |= 0; y |= 0; const w = big ? 4 + (R() * 3 | 0) : 3 + (R() * 2 | 0), h = big ? 4 + (R() * 2 | 0) : 3; if (!ok(x, y) || !ok(x + w, y + h)) return;
+    for (let j = 0; j <= h; j++) for (let i = 0; i <= w; i++) { const q = (y + j) * PW + x + i; if (occ[q] || RD[q] || RL[q] || WM[q]) return; }
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) occ[(y + j) * PW + x + i] = 1; blds.push([x, y, w, h, big ? 1 : 0, R() * 6 | 0, big && tall ? 1 + (R() * 2 | 0) : 0]); };
+  HEX.forEach((h) => { const t = ZONES[h.z].t, hx = h.x / PS, hy = h.y / PS;
+    if (t === 'u') for (let k = 0; k < 18; k++) { const a = R() * 7, q = Math.sqrt(R()) * 8; put(hx + Math.cos(a) * q, hy + Math.sin(a) * q, R() < 0.75, R() < 0.5); }
+    else if (R() < (t === 's' ? 0.75 : 0.28)) { const n2 = (t === 's' ? 4 : 3) + (R() * 5 | 0), ox = hx + (R() - 0.5) * 8, oy = hy + (R() - 0.5) * 8; for (let k = 0; k < n2; k++) put(ox + (R() - 0.5) * 11, oy + (R() - 0.5) * 9, t === 's' && R() < 0.12, R() < 0.3); } });
+  TOWNS.forEach((t) => { if (t[3] === 2) return; const cnt = t[3] ? 46 : 22, rad = t[3] ? 9 : 5.5, x0 = PX(t[1]) / PS, y0 = PY(t[2]) / PS; for (let k = 0; k < cnt; k++) { const a = R() * 7, q = Math.sqrt(R()) * rad; put(x0 + Math.cos(a) * q * 1.3, y0 + Math.sin(a) * q, t[3] && R() < 0.22, R() < 0.35); } });
+  blds.sort((a, b) => a[1] - b[1]);
+  const fields = []; for (let gy = 0; gy < PH; gy += 11) for (let gx = 0; gx < PW; gx += 14) { const x = gx + R() * 10 | 0, y = gy + R() * 8 | 0, w = 6 + R() * 10 | 0, h = 4 + R() * 6 | 0, i = y * PW + x; if (!ok(x, y) || !ok(x + w, y + h) || !ok(x + w, y) || !ok(x, y + h)) continue;
+    if (R() > (1 - F[i] * 1.9) * (0.35 + 0.65 * sstep(0.3, 0.7, N2[i])) * sstep(0.5, 0.62, vnoise(x * 0.045 + 3, y * 0.045 + 8))) continue; fields.push([x, y, w, h, R() * 6 | 0, R() < 0.5]); }
+  const trees = []; for (let gy = 1; gy < PH - 2; gy += 3) for (let gx = 1; gx < PW - 2; gx += 3) { const x = gx + (R() * 2 | 0), y = gy + (R() * 2 | 0), r1 = R(), r2 = R(), i = y * PW + x; if (!ok(x, y) || occ[i] || occ[i + 1] || occ[i + PW] || RD[i] || RL[i] || SH[i]) continue;
+    if (F[i] - SWM[i] * 0.45 + (r1 - 0.5) * 0.45 > 0.55) trees.push([x, y, 0, r1 * 3 | 0]); else if (F[i] < 0.6 && vnoise(x * PS * 0.075 + 7, y * PS * 0.075) > 0.74 && r1 < 0.75) trees.push([x, y, 1, r2 * 3 | 0]); }
+  const water = []; for (let k = 0; k < 4000 && water.length < 420; k++) { const i = R() * n | 0; if (WM[i] && IN[i]) water.push(i); }
+  const chim = []; blds.forEach((b, k) => { if (b[4] ? k % 6 === 0 : k % 11 === 0) chim.push([b[0] + 1, b[1]]); });
+  const paths = ROADS.map((r) => r.map((p) => [PX(p[0]) / PS, PY(p[1]) / PS])).concat(LINKS.map((l) => [[ZA[l[0]][0] / PS, ZA[l[0]][1] / PS], [ZA[l[1]][0] / PS, ZA[l[1]][1] / PS]]));
+  paths.forEach((p) => { p.L = 0; p.cum = [0]; for (let i = 1; i < p.length; i++) { p.L += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); p.cum.push(p.L); } });
+  T = { F, N2, SWM, SL, IN, WM, RD, RL, SH, blds, fields, trees, water, chim, paths };
+  dv = document.getElementById('dv'); dctx = dv.getContext('2d');
+  // тени облаков
+  clouds = mkCanvas(PW, PH); const cg = clouds.getContext('2d'), ci = cg.createImageData(PW, PH); for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) { const wx = Math.min(x, PW - x) < 40 ? Math.min(x, PW - x) / 40 : 1;
+    if (fbm(x * 0.016 + 11, y * 0.028 + 5) * wx > 0.6) { const i = (y * PW + x) * 4; ci.data[i] = 6; ci.data[i + 1] = 14; ci.data[i + 2] = 30; ci.data[i + 3] = 44; } } cg.putImageData(ci, 0, 0);
+  tint = mkCanvas(PW, PH); tctx = tint.getContext('2d');
+}
+function along(p, d) { let i = 1; while (i < p.length - 1 && p.cum[i] < d) i++; const a = p[i - 1], b = p[i], L = p.cum[i] - p.cum[i - 1], f = L ? (d - p.cum[i - 1]) / L : 0; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; }
+
+function season(s) {
+  if (SEAS[s]) return SEAS[s];
+  const p = PAL[s], c = mkCanvas(PW, PH), g = c.getContext('2d'), img = g.createImageData(PW, PH), d = img.data, { F, N2, SWM, SL, IN, WM, RD, RL, SH } = T, BM = [-0.375, 0.125, 0.375, -0.125];
+  for (let y = 0, i = 0; y < PH; y++) for (let x = 0; x < PW; x++, i++) {
+    let col = mix(mix(p.steppe, p.farm, sstep(0.35, 0.65, N2[i])), mix(p.forest, p.swamp, SWM[i]), sstep(0.25, 0.6, F[i])), k = 0.96 + SL[i] * p.sl;
+    if (s === 1 && F[i] > 0.45 && N2[i] > 0.56) col = mix(col, [228, 232, 234], 0.7);
+    if (WM[i]) { col = hsh(x * 1.7, y * 3.1) > 0.9 ? p.water2 : p.water; k = 1; } else if (SH[i]) { col = p.shore; k = 1; } else if (RL[i]) { col = ((x + y) & 3) < 2 ? [58, 52, 46] : [226, 222, 210]; k = 1; } else if (RD[i]) { col = p.road; k = 1; }
+    let r = col[0] * k, gg = col[1] * k, b = col[2] * k; if (!IN[i]) { const l = (r + gg + b) / 3; r = (r + l) * 0.17; gg = (gg + l) * 0.19; b = (b + l) * 0.2; }
+    const dth = WM[i] || RD[i] || RL[i] ? 0 : BM[(x & 1) + (y & 1) * 2], q = (v) => Math.round(v / 8 + dth) * 8, j = i * 4; d[j] = q(r); d[j + 1] = q(gg); d[j + 2] = q(b); d[j + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  T.fields.forEach((f) => { if (!p.fields) { g.fillStyle = 'rgba(140,160,185,.13)'; g.fillRect(f[0], f[1], f[2], f[3]); return; }
+    g.globalAlpha = 0.78; g.fillStyle = p.fields[f[4]]; g.fillRect(f[0], f[1], f[2], f[3]); g.globalAlpha = 0.16; g.fillStyle = '#2a2210';
+    if (f[5]) for (let yy = f[1] + 1; yy < f[1] + f[3]; yy += 2) g.fillRect(f[0], yy, f[2], 1); else for (let xx = f[0] + 1; xx < f[0] + f[2]; xx += 2) g.fillRect(xx, f[1], 1, f[3]);
+    g.globalAlpha = 0.3; g.fillRect(f[0], f[1] + f[3], f[2], 1); g.fillRect(f[0] + f[2], f[1], 1, f[3] + 1); g.globalAlpha = 1; });
+  T.trees.forEach((t) => { const x = t[0], y = t[1];
+    if (t[2] === 1 && p.snow) { g.fillStyle = 'rgba(40,50,70,.3)'; g.fillRect(x + 1, y + 1, 1, 1); g.fillStyle = p.birch[t[3] % p.birch.length]; g.fillRect(x, y, 1, 2); return; }
+    g.fillStyle = p.snow ? 'rgba(40,55,80,.35)' : 'rgba(12,28,20,.4)'; g.fillRect(x + 1, y + 1, 2, 2); g.fillStyle = (t[2] ? p.birch : p.conif)[t[3] % (t[2] ? p.birch : p.conif).length]; g.fillRect(x, y, 2, 2);
+    g.fillStyle = t[2] ? 'rgba(255,255,220,.3)' : p.cap; g.fillRect(x, y, 1, 1); });
+  T.blds.forEach((b) => { const x = b[0], w = b[2], h = b[3], wl = b[4] ? 2 : 1, sh = b[6] * 2, y = b[1] - sh, col = (b[4] ? BLOCKS : ROOFS)[b[5]];
+    g.fillStyle = p.snow ? 'rgba(40,55,80,.4)' : 'rgba(14,18,12,.5)'; g.fillRect(x + 1, b[1] + 1, w + wl - 1 + sh, h + wl - 1);
+    g.fillStyle = col[1]; g.fillRect(x, y + h - wl, w, wl + sh); if (sh) { g.fillStyle = 'rgba(210,235,245,.55)'; for (let yy = y + h - wl + 1; yy < b[1] + h - 1; yy += 2) for (let xx = x + 1; xx < x + w - 1; xx += 2) g.fillRect(xx, yy, 1, 1); }
+    g.fillStyle = p.snow ? '#e9eef0' : col[0]; g.fillRect(x, y, w, h - wl);
+    g.fillStyle = p.snow ? '#ffffff' : 'rgba(255,255,255,.28)'; g.fillRect(x, y, w, 1); if (b[4] && !p.snow) { g.fillStyle = 'rgba(0,0,0,.14)'; g.fillRect(x + w - 1, y, 1, h - wl); } });
+  g.fillStyle = '#2f6fd0'; for (let d = 0; d < METRO.L; d += 2) { const q = along(METRO, d); g.fillRect(q[0] | 0, q[1] | 0, 1, 1); }
+  g.save(); g.scale(1 / PS, 1 / PS); smooth(g, OUTLINE); g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 6; g.stroke(); g.strokeStyle = p.snow ? 'rgba(60,80,100,.7)' : 'rgba(244,246,228,.55)'; g.lineWidth = 2; g.stroke(); g.restore();
+  return (SEAS[s] = c);
+}
+// Игра начинается в мае: mf — месяцы от начала партии
+function seasonMix(mf) { const my = (((mf + 4) % 12) + 12) % 12, B = [2, 5, 8, 11]; for (let j = 0; j < 4; j++) if (Math.abs(my - B[j]) < 0.5) return [j, (j + 1) % 4, my - B[j] + 0.5]; const c = my < 2 || my >= 11 ? 0 : my < 5 ? 1 : my < 8 ? 2 : 3; return [c, c, 0]; }
+function unitPos(k) { const t = S.teams[k]; if (t.path) return [t.x, t.y]; let j = 0; for (let q = 0; q < k; q++) if (!S.teams[q].path && S.teams[q].at === t.at) j++; return [ZA[t.at][0] - 25 - 18 * j, ZA[t.at][1] + 3]; }
+
+function renderTint() {
+  const c = tctx; TH.length = 0; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, PW, PH); c.setTransform(1 / PS, 0, 0, 1 / PS, 0, 0);
+  S.z.forEach((z, i) => { const g = ZG[i], n = g.hex.length, gc = Math.round(z.st / 100 * n);
+    if (gc) { c.beginPath(); for (let k = 0; k < gc; k++) { hexPath(c, HEX[g.hex[k]], HR - 1); TH.push([g.hex[k], 0]); } c.fillStyle = z.st >= 75 ? 'rgba(60,235,120,.4)' : 'rgba(60,235,120,.3)'; c.fill(); }
+    if (z.w > 0) { const o = HEX[z.wo] || HEX[g.hex[0]], ord = g.hex.slice().sort((a, b) => Math.hypot(HEX[a].x - o.x, HEX[a].y - o.y) - Math.hypot(HEX[b].x - o.x, HEX[b].y - o.y)), rc = Math.max(1, Math.ceil(z.w / 100 * n));
+      c.beginPath(); for (let k = 0; k < rc; k++) { hexPath(c, HEX[ord[k]], HR - 1); TH.push([ord[k], 1]); } c.fillStyle = 'rgba(255,52,30,.5)'; c.fill(); } });
+}
+// Кадр пиксельного слоя: сезон, вода, машины, дым, облака, группы, беглецы
+function paint(time, mf) {
+  if (!T || !S) return; const c = ctx, sm = seasonMix(mf), win = sm[0] === 0 ? 1 - sm[2] : sm[1] === 0 ? sm[2] : 0, play = S.phase !== 'menu';
+  c.imageSmoothingEnabled = false; c.globalAlpha = 1; c.drawImage(season(sm[0]), 0, 0); if (sm[2] > 0) { c.globalAlpha = sm[2]; c.drawImage(season(sm[1]), 0, 0); c.globalAlpha = 1; }
+  if (win < 0.5) { c.fillStyle = 'rgba(220,244,252,.85)'; const ph = Math.floor(time * 3); T.water.forEach((i, k) => { if (hsh(k, ph) > 0.93) c.fillRect(i % PW, (i / PW) | 0, 1, 1); }); }
+  T.paths.forEach((p, k) => { const n = Math.max(1, Math.round(p.L / 60)); for (let j = 0; j < n; j++) { const h = hsh(j * 7.3 + 1, k * 3.1), dir = j & 1 ? 1 : -1, q = along(p, (((h * p.L + dir * time * (7 + h * 6)) % p.L) + p.L) % p.L), x = q[0] | 0, y = q[1] | 0;
+    if (x < 1 || y < 1 || x >= PW - 2 || y >= PH || !T.IN[y * PW + x]) continue; c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(x, y + 1, 2, 1); c.fillStyle = CARS[(j + k) % CARS.length]; c.fillRect(x, y - (dir > 0 ? 1 : 0), 2, 1); } });
+  c.fillStyle = '#f0f0f0'; T.chim.forEach((ch, k) => { for (let j = 0; j < 3; j++) { const ph = (time * 0.3 + hsh(k, 1) + j / 3) % 1; c.globalAlpha = 0.6 * (1 - ph); c.fillRect(ch[0] + Math.round(ph * 4), ch[1] - 1 - Math.round(ph * 6), ph > 0.5 ? 2 : 1, 1); } }); c.globalAlpha = 1;
+  drawTransport(c, time, 1, 0, 0);
+  c.drawImage(tint, 0, 0);
+  const off = (time * 3) % PW; c.drawImage(clouds, off, 0); c.drawImage(clouds, off - PW, 0);
+  if (play) {
+    const hx = (ZA[S.hq][0] / PS | 0) + 8, hy = (ZA[S.hq][1] / PS | 0) - 9, wv = Math.floor(time * 3) & 1; c.fillStyle = '#16181a'; c.fillRect(hx, hy, 1, 8); c.fillStyle = '#e3b04b'; c.fillRect(hx + 1, hy, 4, 1); c.fillRect(hx + 1 + wv, hy + 1, 4, 1); c.fillRect(hx + 1, hy + 2, 4 - wv, 1);
+    S.teams.forEach((t, k) => { const p = unitPos(k), x = p[0] / PS | 0, y = p[1] / PS | 0;
+      if (t.path) { c.fillStyle = '#8fe6ff'; let d = t.d + 6, acc2 = 0; for (let i = 1; i < t.path.length; i++) { const a = t.path[i - 1], b = t.path[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (; d < acc2 + L; d += 7) { const f = (d - acc2) / L; c.fillRect((a[0] + (b[0] - a[0]) * f) / PS | 0, (a[1] + (b[1] - a[1]) * f) / PS | 0, 1, 1); } acc2 += L; } }
+      c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(x - 2, y + 1, 5, 1); c.fillStyle = '#f4f7fa'; c.fillRect(x - 2, y - 2, 4, 2); c.fillStyle = '#2b8cc6'; c.fillRect(x - 2, y - 1, 4, 1); c.fillStyle = '#bfe6ff'; c.fillRect(x + 1, y - 2, 1, 1); c.fillStyle = '#15181c'; c.fillRect(x - 2, y, 1, 1); c.fillRect(x + 1, y, 1, 1); });
+    for (let k = FX.length - 1; k >= 0; k--) { const f = FX[k], ph = (time - f.t0) / 4; if (ph > 1 || ph < 0) { FX.splice(k, 1); continue; }
+      const ax = f.a[0] / PS, ay = f.a[1] / PS, bx = f.b[0] / PS, by = f.b[1] / PS, L = Math.hypot(bx - ax, by - ay);
+      c.fillStyle = '#ff5340'; for (let d = (time * 14) % 5; d < L; d += 5) { const q = d / L; c.fillRect(ax + (bx - ax) * q | 0, ay + (by - ay) * q | 0, 2, 1); }
+      for (let j = 0; j < 4; j++) { const q = Math.min(1, Math.max(0, ph * 1.3 - j * 0.07)), x = ax + (bx - ax) * q + (j % 2) * 2 - 1 | 0, y = ay + (by - ay) * q + (j > 1 ? 2 : -1) | 0; c.fillStyle = '#1c1014'; c.fillRect(x, y, 1, 2); c.fillStyle = '#ff8a70'; c.fillRect(x, y - 1, 1, 1); } }
+  }
+  if (win > 0) { c.fillStyle = '#ffffff'; c.globalAlpha = 0.75 * win; for (let i = 0; i < 90; i++) { const h = hsh(i, 9); c.fillRect((h * PW + time * 5 * (0.4 + h)) % PW | 0, (hsh(i, 4) * PH + time * (9 + h * 8)) % PH | 0, 1, 1); } c.globalAlpha = 1; }
+}
+// Чёткий слой: сетка, границы, подписи, значки зон. Перерисовывается только при изменении состояния.
+function draw() {
+  if (!T || !S) return; renderTint();
+  const c = octx; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, ov.width, ov.height); c.setTransform(SC, 0, 0, SC, 0, 0); c.lineCap = 'round'; c.lineJoin = 'round';
+  c.beginPath(); HEX.forEach((h) => hexPath(c, h, HR - 0.5)); c.strokeStyle = 'rgba(255,255,255,.06)'; c.lineWidth = 0.8; c.stroke();
+  const border = (i, col, lw, blur) => { c.beginPath(); ZG[i].edges.forEach((e) => { c.moveTo(e[0], e[1]); c.lineTo(e[2], e[3]); }); c.strokeStyle = col; c.lineWidth = lw; c.shadowColor = col; c.shadowBlur = blur * SC; c.stroke(); c.shadowBlur = 0; };
+  S.z.forEach((z, i) => { if (z.w <= 0 && z.st < 75) border(i, 'rgba(250,250,235,.55)', 1.3, 0); });
+  S.z.forEach((z, i) => { if (z.w <= 0 && z.st >= 75) border(i, '#6dff9a', 2.6, 10); });
+  S.z.forEach((z, i) => { if (z.w > 0) border(i, '#ff5340', 2.6, 10); });
+  if (S.sel >= 0) border(S.sel, '#ffffff', 2.4, 6);
+  const txt = (t, x, y, font, col) => { c.font = font; c.lineWidth = 3; c.strokeStyle = 'rgba(8,12,12,.9)'; c.strokeText(t, x, y); c.fillStyle = col; c.fillText(t, x, y); };
+  const own = {}; ZONES.forEach((z) => (z.own || []).forEach((n) => { own[n] = 1; })); c.textAlign = 'left'; c.textBaseline = 'middle';
+  TOWNS.forEach((t) => { if (own[t[0]]) return; const x = PX(t[1]), y = PY(t[2]); txt(t[0], x + (t[3] === 2 ? PX(83.9) - x : t[3] ? 17 : 12), y, (t[3] === 2 ? '700 15px' : t[3] ? '700 10.5px' : '400 9.5px') + ' "PT Sans", sans-serif', t[3] ? '#fbf6e2' : 'rgba(246,240,220,.9)'); });
+  c.textAlign = 'center';
+  S.z.forEach((z, i) => {
+    const Z = ZONES[i], x = ZA[i][0], y = ZA[i][1], hot = z.w > 0, ok = z.st >= 75;
+    c.beginPath(); c.rect(x - 14, y - 9, 28, 18); c.fillStyle = hot ? 'rgba(74,20,16,.94)' : ok ? 'rgba(16,56,30,.94)' : 'rgba(14,20,22,.92)'; c.fill(); c.lineWidth = 1; c.strokeStyle = hot ? '#ff7a63' : ok ? '#6dff9a' : 'rgba(255,255,255,.35)'; c.stroke();
+    c.fillStyle = '#6dff9a'; c.fillRect(x - 14, y + 7, 28 * z.st / 100, 2);
+    c.font = '700 10.5px "PT Sans", sans-serif'; c.fillStyle = '#fbf6e2'; c.fillText(Math.round(z.st) + '%', x, y);
+    txt(Z.ml.toUpperCase(), x, y + 19, '500 10.5px "Oswald", sans-serif', '#fbf6e2');
+    if (Z.ms) txt(Z.ms, x, y + 30, '400 9px "PT Sans", sans-serif', 'rgba(240,234,214,.88)');
+    if (hot) { const wx = x + 25, wy = y; c.beginPath(); c.moveTo(wx, wy - 9); c.lineTo(wx + 9, wy); c.lineTo(wx, wy + 9); c.lineTo(wx - 9, wy); c.closePath(); c.fillStyle = '#d93a2b'; c.fill(); c.lineWidth = 1.4; c.strokeStyle = '#ffe1da'; c.stroke();
+      c.font = '700 12px "PT Sans", sans-serif'; c.fillStyle = '#fff'; c.fillText('!', wx, wy + 0.5); }
+  });
+}
+function zoneAt(px, py) { let best = HR * 1.2, zi = -1; HEX.forEach((h) => { const d = Math.hypot(h.x - px, h.y - py); if (d < best) { best = d; zi = h.z; } });
+  ZA.forEach((a, i) => { if (Math.hypot(a[0] - px, a[1] - py) < 18) zi = i; }); return zi; }
+// Жизнь на карте: поезда, электрички, метро, трамвай, самолёты, вертолёты и подробный слой при сильном приближении
+const DS = 4, TS = 128, TILES = new Map(), TH = [], PEOPLE = ['#d94a3a', '#3a7bd9', '#e8c23a', '#3aa66a', '#8a5fd0', '#e9e6da'], WALLS = ['#e2d6bc', '#d9cdb0', '#cfd3d6', '#d6dde2', '#e6d2c0', '#e8e0c8'];
+let dv, dctx, RAILS = [], METRO, TRAM, TRAINS = [], PYL = [], POWERL = [], MASKC = null;
+function mkPath(lg) { const p = lg.map((q) => [q[0] / PS, q[1] / PS]); p.lg = lg; p.L = 0; p.cum = [0]; for (let i = 1; i < p.length; i++) { p.L += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); p.cum.push(p.L); } return p; }
+function buildRails() {
+  const off = (r, dx, dy) => r.map((p) => [PX(p[0]) + dx, PY(p[1]) + dy]), mid = (a, b, dy) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + dy];
+  RAILS = [mkPath(off(ROADS[0], 0, 6)), mkPath(off(ROADS[1], 5, 0)), mkPath(off(ROADS[4], 0, 5))];
+  METRO = mkPath([[ZA[1][0], ZA[1][1] + 12], mid(ZA[1], ZA[0], 14), [ZA[0][0], ZA[0][1] + 12]]); TRAM = mkPath([[ZA[0][0] + 10, ZA[0][1] + 14], [ZA[2][0] + 12, ZA[2][1] - 12]]);
+  const st = (r, ix) => ix.map((i) => RAILS[r].cum[i]);
+  TRAINS = [
+    { r: 0, st: [0].concat(st(0, [1, 3, 8]), [RAILS[0].L]), n: 9, v: 13, dw: 3, ph: 0, c: ['#c43a2e', '#8e9aa3', '#9aa6ae'] },
+    { r: 0, st: [0, RAILS[0].L], n: 14, v: 8, dw: 0.01, ph: 60, fr: 1, c: ['#3c7a3a', '#7a4a32', '#4a4f55', '#8a6d3b'] },
+    { r: 1, st: st(1, [0, 1, 2, 3]), n: 4, v: 10, dw: 2.5, ph: 5, c: ['#f0c33c', '#2e7d4f', '#2e7d4f'] },
+    { r: 2, st: st(2, [0, 1]), n: 4, v: 10, dw: 2.5, ph: 17, c: ['#f0c33c', '#2e7d4f', '#2e7d4f'] },
+    { r: 0, st: st(0, [5, 6, 7, 8]), n: 4, v: 10, dw: 2.5, ph: 9, c: ['#f0c33c', '#2e7d4f', '#2e7d4f'] },
+    { metro: 1, st: [0, METRO.cum[1], METRO.L], n: 3, v: 5, dw: 2, ph: 0, gap: 2.2, c: ['#2f6fd0', '#3f80e0', '#3f80e0'] },
+    { tram: 1, st: [0, TRAM.L], n: 2, v: 3, dw: 2, ph: 3, gap: 2.2, c: ['#d9d4c8', '#c9392e', '#c9392e'] }
+  ];
+  POWERL = [[[82.92, 55.12], [81.5, 55.3], [79.9, 55.5], [78.35, 55.42], [76.3, 55.36]], [[82.8, 54.95], [82.2, 54.5], [80.6, 54.2], [79.2, 53.92], [78.04, 53.8]], [[83, 55.1], [83.6, 55.52], [84.39, 55.74]], [[78.45, 55.4], [78.45, 56.3]]].map((l) => l.map(P));
+  PYL = []; POWERL.forEach((l) => { for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let d = 0; d < L; d += 26) PYL.push([a[0] + (b[0] - a[0]) * d / L, a[1] + (b[1] - a[1]) * d / L]); } });
+  MASKC = mkCanvas(TS, TS).getContext('2d', { willReadFrequently: true });
+}
+function sched(st, v, dw, tau) { tau -= dw; if (tau < 0) return st[0]; for (let i = 1; i < st.length; i++) { const tt = (st[i] - st[i - 1]) / v; if (tau < tt) return st[i - 1] + tau * v; tau -= tt; if (tau < dw) return st[i]; tau -= dw; } return st[st.length - 1]; }
+function trainAt(t, time) { const n = t.st.length, one = n * t.dw + (t.st[n - 1] - t.st[0]) / t.v, tau = (time + t.ph) % (2 * one);
+  if (tau < one) return [sched(t.st, t.v, t.dw, tau), 1]; const e = t.st[n - 1] + t.st[0]; return [e - sched(t.st.map((s) => e - s).reverse(), t.v, t.dw, tau - one), -1]; }
+function plane(c, x, y, dir, k) {
+  x = Math.round(x); y = Math.round(y);
+  const sh = k === 1 ? [[-3, 0, 7, 1], [0, -3, 1, 7], [-dir * 3, -1, 1, 3]] : [[-13, -1, 26, 3], [-3, -12, 6, 24], [-dir * 12 - 1, -5, 3, 10]], o = k === 1 ? [4, 5] : [18, 22];
+  c.fillStyle = 'rgba(0,0,0,.28)'; sh.forEach((r) => c.fillRect(x + r[0] + o[0], y + r[1] + o[1], r[2], r[3]));
+  c.fillStyle = '#cfd6dc'; c.fillRect(x + sh[1][0], y + sh[1][1], sh[1][2], sh[1][3]); c.fillRect(x + sh[2][0], y + sh[2][1], sh[2][2], sh[2][3]); c.fillStyle = '#f6f8fa'; c.fillRect(x + sh[0][0], y + sh[0][1], sh[0][2], sh[0][3]);
+  if (k > 1) { c.fillStyle = '#7d8a94'; c.fillRect(x - 1, y - 8, 4, 2); c.fillRect(x - 1, y + 6, 4, 2); c.fillStyle = '#2b6fb8'; c.fillRect(x + dir * 10, y - 1, 2, 1); c.fillStyle = '#c9392e'; c.fillRect(x - dir * 12 - 1, y - 5, 3, 2); }
+}
+function heli(c, x, y, k, time) {
+  x = Math.round(x); y = Math.round(y); const sp = (time * 9 | 0) & 1;
+  if (k === 1) { c.fillStyle = 'rgba(0,0,0,.28)'; c.fillRect(x + 2, y + 4, 4, 2); c.fillStyle = '#e8c23a'; c.fillRect(x - 1, y, 3, 2); c.fillRect(x - 3, y, 2, 1); c.fillStyle = '#16181a'; if (sp) c.fillRect(x - 3, y - 1, 7, 1); else c.fillRect(x - 1, y - 1, 3, 1); return; }
+  c.fillStyle = 'rgba(0,0,0,.28)'; c.fillRect(x + 10, y + 16, 9, 6); c.fillRect(x + 3, y + 18, 7, 2);
+  c.fillStyle = '#e8c23a'; c.fillRect(x - 4, y - 2, 9, 6); c.fillRect(x - 11, y, 7, 2); c.fillStyle = '#c9392e'; c.fillRect(x - 4, y + 1, 9, 1); c.fillRect(x - 12, y - 2, 1, 5);
+  c.fillStyle = '#bfe0ee'; c.fillRect(x + 2, y - 1, 3, 2); c.fillStyle = '#16181a'; c.fillRect(x - 4, y + 5, 9, 1); if (sp) c.fillRect(x - 10, y - 4, 21, 1); else c.fillRect(x - 5, y - 4, 11, 1);
+}
+function drawTransport(c, time, k, ox, oy) {
+  const cw = c.canvas.width, chh = c.canvas.height, vis = (x, y) => x > -40 && y > -40 && x < cw + 40 && y < chh + 40;
+  TRAINS.forEach((t) => { if (t.tram && k === 1) return; const r = t.metro ? METRO : t.tram ? TRAM : RAILS[t.r], da = trainAt(t, time), gap = t.gap || 2.4;
+    for (let j = t.n - 1; j >= 0; j--) { const d = da[0] - da[1] * j * gap; if (d < 0 || d > r.L) continue; const q = along(r, d), q2 = along(r, Math.min(r.L, d + 0.5)), bx = q[0] | 0, by = q[1] | 0;
+      if (bx < 1 || by < 1 || bx >= PW - 1 || by >= PH - 1 || !T.IN[by * PW + bx]) continue; const col = j === 0 ? t.c[0] : t.c[1 + (j % (t.c.length - 1))];
+      if (k === 1) { c.fillStyle = 'rgba(0,0,0,.4)'; c.fillRect(bx, by + 1, 2, 1); c.fillStyle = col; c.fillRect(bx, by, 2, 1); continue; }
+      const x = Math.round(q[0] * k - ox), y = Math.round(q[1] * k - oy); if (!vis(x, y)) continue; const hor = Math.abs(q2[0] - q[0]) >= Math.abs(q2[1] - q[1]), w = hor ? 8 : 4, h = hor ? 4 : 8;
+      c.fillStyle = 'rgba(0,0,0,.4)'; c.fillRect(x - (w >> 1) + 1, y - (h >> 1) + 2, w, h); c.fillStyle = col; c.fillRect(x - (w >> 1), y - (h >> 1), w, h);
+      c.fillStyle = 'rgba(255,255,255,.35)'; if (hor) c.fillRect(x - 4, y - 2, 8, 1); else c.fillRect(x - 2, y - 4, 1, 8);
+      if (!t.fr) { c.fillStyle = '#dff1fa'; if (hor) { c.fillRect(x - 3, y - 1, 2, 1); c.fillRect(x + 1, y - 1, 2, 1); } else { c.fillRect(x - 1, y - 3, 1, 2); c.fillRect(x - 1, y + 1, 1, 2); } } } });
+  const cyc = Math.floor(time / 31), ph = (time % 31) / 12;
+  if (ph < 1) { const dir = hsh(cyc, 7) < 0.5 ? 1 : -1, bx = dir > 0 ? -20 + ph * (PW + 40) : PW + 20 - ph * (PW + 40), by = PH * (0.3 + hsh(cyc, 3) * 0.4) + (bx - PW / 2) * (hsh(cyc, 5) - 0.5) * 0.5; if (vis(bx * k - ox, by * k - oy)) plane(c, bx * k - ox, by * k - oy, dir, k); }
+  const c2 = Math.floor((time + 11) / 43), p2 = ((time + 11) % 43) / 16;
+  if (p2 < 1) { const a = ZA[0], b = ZA[3 + Math.floor(hsh(c2, 2) * 9)], e = 1 - Math.abs(2 * p2 - 1), hx = (a[0] + (b[0] - a[0]) * e) / PS * k - ox, hy = ((a[1] + (b[1] - a[1]) * e) / PS - 6) * k - oy; if (vis(hx, hy)) heli(c, hx, hy, k, time); }
+}
+
+// Подробные плитки: тот же ландшафт, но в 4 раза мельче
+function tileMask(tx, ty, fn) { const g = MASKC; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, TS, TS); g.setTransform(2, 0, 0, 2, -tx * TS, -ty * TS); g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = 1; fn(g);
+  const d = g.getImageData(0, 0, TS, TS).data, m = new Uint8Array(TS * TS); let any = 0; for (let i = 0; i < m.length; i++) if (d[i * 4 + 3] > 110) { m[i] = 1; any = 1; } m.any = any; return m; }
+function treeD(g, t, x, y, p) {
+  if (t[2] === 1) { if (p.snow) { g.fillStyle = 'rgba(40,55,80,.3)'; g.fillRect(x + 3, y + 5, 3, 1); g.fillStyle = '#b9b2a6'; g.fillRect(x + 2, y, 1, 6); g.fillRect(x, y + 1, 2, 1); g.fillRect(x + 3, y + 2, 2, 1); return; }
+    g.fillStyle = 'rgba(12,28,20,.4)'; g.fillRect(x + 2, y + 5, 5, 2); g.fillStyle = '#eee9dc'; g.fillRect(x + 2, y + 4, 1, 3); g.fillStyle = p.birch[t[3] % p.birch.length]; g.fillRect(x + 1, y, 3, 1); g.fillRect(x, y + 1, 5, 3); g.fillRect(x + 1, y + 4, 3, 1); g.fillStyle = 'rgba(255,255,220,.3)'; g.fillRect(x + 1, y + 1, 2, 1); return; }
+  g.fillStyle = p.snow ? 'rgba(40,55,80,.35)' : 'rgba(12,28,20,.42)'; g.fillRect(x + 2, y + 5, 6, 3); g.fillStyle = '#4a3a2a'; g.fillRect(x + 3, y + 6, 1, 2);
+  g.fillStyle = p.conif[t[3] % p.conif.length]; g.fillRect(x + 3, y, 1, 1); g.fillRect(x + 2, y + 1, 3, 2); g.fillRect(x + 1, y + 3, 5, 2); g.fillRect(x, y + 5, 7, 1);
+  g.fillStyle = p.cap; g.fillRect(x + 3, y, 1, 1); g.fillRect(x + 2, y + 1, 1, 2); g.fillRect(x + 1, y + 3, 1, 2); if (p.snow) { g.fillRect(x + 2, y + 1, 3, 1); g.fillRect(x + 1, y + 3, 4, 1); }
+}
+function bldD(g, b, x, y, p, lit) {
+  const W = b[2] * 4, H = b[3] * 4, col = (b[4] ? BLOCKS : ROOFS)[b[5]], shd = p.snow ? 'rgba(40,55,80,.4)' : 'rgba(14,18,12,.5)';
+  if (!b[4]) { g.fillStyle = shd; g.fillRect(x + 2, y + 4, W + 1, H - 1); g.fillStyle = WALLS[b[5]]; g.fillRect(x, y + 5, W, H - 5);
+    g.fillStyle = p.snow ? '#f2f5f7' : col[0]; g.fillRect(x - 1, y, W + 2, 4); g.fillStyle = p.snow ? '#d5dde2' : col[1]; g.fillRect(x - 1, y + 4, W + 2, 3);
+    g.fillStyle = '#3a2c22'; g.fillRect(x + 2, y + H - 4, 2, 4); g.fillStyle = lit ? '#ffd76a' : '#9fc4d8'; g.fillRect(x + W - 5, y + 8, 2, 2); if (W > 12) g.fillRect(x + 7, y + 8, 2, 2);
+    g.fillStyle = '#5a4a40'; g.fillRect(x + W - 4, y - 2, 2, 3); return; }
+  const sh = b[6] * 9, ry = y - sh, wy0 = ry + H - 6;
+  g.fillStyle = shd; g.fillRect(x + 3, y + 3, W + 2 + (sh >> 1), H);
+  g.fillStyle = col[1]; g.fillRect(x, wy0, W, 6 + sh);
+  for (let wy = wy0 + 2; wy < y + H - 1; wy += 3) for (let wx = x + 1; wx < x + W - 2; wx += 3) { g.fillStyle = lit && hsh(wx + b[0], wy) > 0.5 ? '#ffd76a' : '#b9d6e4'; g.fillRect(wx, wy, 2, 1); }
+  g.fillStyle = p.snow ? '#e9eef0' : col[0]; g.fillRect(x, ry, W, H - 6); g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(x, ry, W, 1); g.fillRect(x, ry, 1, H - 6); g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(x + W - 1, ry, 1, H - 6); g.fillRect(x, wy0 - 1, W, 1);
+  g.fillStyle = col[1]; g.fillRect(x + 3, ry + 3, 4, 3);
+}
+function makeTile(tx, ty, s) {
+  const p = PAL[s], c = mkCanvas(TS, TS), g = c.getContext('2d'), ox = tx * TS, oy = ty * TS, img = g.createImageData(TS, TS), d = img.data, BM = [-0.375, 0.125, 0.375, -0.125];
+  const IN = tileMask(tx, ty, (q) => { smooth(q, OUTLINE); q.fill(); });
+  const SHm = tileMask(tx, ty, (q) => { LAKES.forEach((l) => { smooth(q, lakePts(l)); q.fill(); q.lineWidth = 3; q.stroke(); }); RIVERS.forEach((r) => { curve(q, r.p.map(P)); q.lineWidth = Math.max(3, r.w) + 3; q.stroke(); }); });
+  const WM = SHm.any ? tileMask(tx, ty, (q) => { LAKES.forEach((l) => { smooth(q, lakePts(l)); q.fill(); }); RIVERS.forEach((r) => { curve(q, r.p.map(P)); q.lineWidth = Math.max(3, r.w); q.stroke(); }); }) : SHm;
+  const R0 = tileMask(tx, ty, (q) => { line(q, ROADS[0].map(P)); q.lineWidth = 4; q.stroke(); });
+  const R1 = tileMask(tx, ty, (q) => { ROADS.forEach((r, i) => { if (!i) return; line(q, r.map(P)); q.lineWidth = 3; q.stroke(); }); LINKS.forEach((l) => { line(q, [ZA[l[0]], ZA[l[1]]]); q.lineWidth = 2.6; q.stroke(); }); });
+  const RLm = tileMask(tx, ty, (q) => { RAILS.forEach((r) => { line(q, r.lg); q.lineWidth = 2.6; q.stroke(); }); });
+  const asph = p.snow ? [158, 160, 164] : [98, 100, 104];
+  for (let y = 0, i = 0; y < TS; y++) for (let x = 0; x < TS; x++, i++) {
+    const X = (ox + x) / 2, Y = (oy + y) / 2, bx = X / PS, by = Y / PS, nn = fbm(X * 0.011, Y * 0.011), n2 = fbm(X * 0.035 + 40, Y * 0.035 + 9), east = sstep(0.74, 1, X / W + (nn - 0.5) * 0.25), north = sstep(0.5, 0.12, Y / H + (nn - 0.5) * 0.3);
+    const F = Math.max(0, Math.min(1, north * 1.15 + east * 0.9 + (nn - 0.5) * 0.7)), sw = north * sstep(0.4, 0.7, n2), sl = (fbm(bx * 0.05 + 3, by * 0.05) - fbm(bx * 0.05 + 3.12, by * 0.05 + 0.12)) * (1.2 + east * 6.5), h1 = hsh(ox + x, oy + y);
+    let col = mix(mix(p.steppe, p.farm, sstep(0.35, 0.65, n2)), mix(p.forest, p.swamp, sw), sstep(0.25, 0.6, F)), k = 0.96 + sl * p.sl + (h1 - 0.5) * 0.05 - (h1 > 0.95 ? 0.08 : 0), flat = 1;
+    if (s === 1 && F > 0.45 && n2 > 0.56) col = mix(col, [228, 232, 234], 0.7);
+    if (WM[i]) { col = ((x + (y >> 1)) % 11 === 0 && h1 > 0.35) ? p.water2 : p.water; k = 1; } else if (SHm[i]) { col = p.shore; k = 1; } else if (RLm[i]) { col = (((x + y) >> 1) & 1) ? [70, 60, 52] : [150, 144, 136]; k = 1; } else if (R0[i]) { col = asph; k = 1; } else if (R1[i]) { col = p.road; k = 1; } else flat = 0;
+    let r = col[0] * k, gg = col[1] * k, b = col[2] * k; if (!IN[i]) { const l = (r + gg + b) / 3; r = (r + l) * 0.17; gg = (gg + l) * 0.19; b = (b + l) * 0.2; }
+    const dth = flat ? 0 : BM[(x & 1) + (y & 1) * 2], q = (v) => Math.round(v / 6 + dth) * 6, j = i * 4; d[j] = q(r); d[j + 1] = q(gg); d[j + 2] = q(b); d[j + 3] = 255;
+  }
+  g.putImageData(img, 0, 0); if (!IN.any) return c;
+  const M = 44, on = (x, y) => x > -M && y > -M && x < TS + M && y < TS + M;
+  if (R0.any) { g.strokeStyle = 'rgba(240,236,220,.7)'; g.lineWidth = 1; g.setLineDash([4, 5]); g.beginPath(); ROADS[0].forEach((q, i) => { const X = PX(q[0]) * 2 - ox, Y = PY(q[1]) * 2 - oy; if (i) g.lineTo(X, Y); else g.moveTo(X, Y); }); g.stroke(); g.setLineDash([]); }
+  T.fields.forEach((f) => { const x = f[0] * 4 - ox, y = f[1] * 4 - oy, w = f[2] * 4, h = f[3] * 4; if (!on(x, y) && !on(x + w, y + h)) return;
+    if (!p.fields) { g.fillStyle = 'rgba(140,160,185,.13)'; g.fillRect(x, y, w, h); return; }
+    g.globalAlpha = 0.8; g.fillStyle = p.fields[f[4]]; g.fillRect(x, y, w, h); g.globalAlpha = 0.15; g.fillStyle = '#2a2210';
+    if (f[5]) for (let yy = y + 1; yy < y + h; yy += 3) g.fillRect(x, yy, w, 1); else for (let xx = x + 1; xx < x + w; xx += 3) g.fillRect(xx, y, 1, h);
+    g.globalAlpha = 0.35; g.fillRect(x, y + h, w + 1, 1); g.fillRect(x + w, y, 1, h); g.globalAlpha = 1;
+    if (s >= 2 && hsh(f[0], f[1]) > 0.45) { const hx = x + (w * 0.3 | 0), hy = y + (h >> 1); g.fillStyle = 'rgba(20,16,8,.4)'; g.fillRect(hx + 1, hy + 2, 5, 2); g.fillStyle = '#c9a23e'; g.fillRect(hx, hy, 5, 3); g.fillStyle = '#e6c866'; g.fillRect(hx + 1, hy - 1, 3, 1); } });
+  if (!p.snow) T.blds.forEach((b) => { if (b[4]) return; const x = b[0] * 4 - ox, y = (b[1] + b[3]) * 4 - oy + 1, w = b[2] * 4; if (!on(x, y)) return; for (let k = 0; k < 5; k++) { g.fillStyle = k & 1 ? '#7a6238' : '#6f9a4c'; g.fillRect(x, y + k, w, 1); } });
+  g.strokeStyle = 'rgba(20,22,24,.5)'; g.lineWidth = 0.6; POWERL.forEach((l) => { g.beginPath(); l.forEach((q, i) => { const X = q[0] * 2 - ox, Y = q[1] * 2 - oy - 8; if (i) g.lineTo(X, Y); else g.moveTo(X, Y); }); g.stroke(); });
+  T.trees.forEach((t) => { const x = t[0] * 4 - ox, y = t[1] * 4 - oy; if (!on(x, y)) return; treeD(g, t, x + (hsh(t[0], t[1]) * 3 | 0), y - 2 + (hsh(t[1], t[0]) * 3 | 0), p); treeD(g, t, x + 5 + (hsh(t[0], 9) * 3 | 0), y + 3 + (hsh(t[1], 5) * 3 | 0), p); });
+  T.blds.forEach((b) => { const x = b[0] * 4 - ox, y = b[1] * 4 - oy; if (on(x, y)) bldD(g, b, x, y, p, hsh(b[0], b[1]) < (p.snow ? 0.45 : 0.1)); });
+  PYL.forEach((q) => { const x = Math.round(q[0] * 2 - ox), y = Math.round(q[1] * 2 - oy); if (!on(x, y)) return; g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(x + 1, y + 1, 5, 1); g.fillStyle = '#3a4046'; g.fillRect(x, y - 9, 1, 10); g.fillRect(x - 2, y - 9, 5, 1); g.fillRect(x - 1, y - 6, 3, 1); });
+  [0, METRO.cum[1], METRO.L].forEach((dd) => { const q = along(METRO, dd), x = Math.round(q[0] * 4 - ox) - 2, y = Math.round(q[1] * 4 - oy) - 9; if (!on(x, y)) return; g.fillStyle = '#d32f2f'; g.fillRect(x, y, 5, 5); g.fillStyle = '#fff'; [[1, 1], [3, 1], [1, 2], [2, 2], [3, 2], [1, 3], [3, 3]].forEach((m) => g.fillRect(x + m[0], y + m[1], 1, 1)); });
+  return c;
+}
+// Кадр подробного слоя. Возвращает false, если приближение недостаточное.
+function paintDetail(time, sm) {
+  const w = document.getElementById('wrap'), m = document.getElementById('mapin'), dp = m.clientHeight / PH / DS;
+  if (dp < 1.5) { if (dv.style.display !== 'none') dv.style.display = 'none'; return false; }
+  const x0 = Math.max(0, Math.floor((w.scrollLeft - m.offsetLeft) / dp)), y0 = Math.floor(w.scrollTop / dp), cw = Math.min(PW * DS - x0, Math.ceil(w.clientWidth / dp) + 2), ch = Math.min(PH * DS - y0, Math.ceil(w.clientHeight / dp) + 2);
+  if (cw < 1 || ch < 1) return false; if (dv.width !== cw || dv.height !== ch) { dv.width = cw; dv.height = ch; }
+  dv.style.display = 'block'; dv.style.left = x0 * dp + 'px'; dv.style.top = y0 * dp + 'px'; dv.style.width = cw * dp + 'px'; dv.style.height = ch * dp + 'px';
+  const c = dctx, s = sm[2] > 0.5 ? sm[1] : sm[0], p = PAL[s]; c.imageSmoothingEnabled = false; c.setTransform(1, 0, 0, 1, 0, 0); let made = 0;
+  for (let ty = Math.floor(y0 / TS); ty * TS < y0 + ch; ty++) for (let tx = Math.floor(x0 / TS); tx * TS < x0 + cw; tx++) { const key = s * 1e6 + ty * 1000 + tx; let t = TILES.get(key);
+    if (!t && made < 1) { made++; t = makeTile(tx, ty, s); TILES.set(key, t); if (TILES.size > 140) TILES.delete(TILES.keys().next().value); }
+    if (t) c.drawImage(t, tx * TS - x0, ty * TS - y0); else c.drawImage(season(s), tx * TS / DS, ty * TS / DS, TS / DS, TS / DS, tx * TS - x0, ty * TS - y0, TS, TS); }
+  const vis = (x, y) => x > -12 && y > -12 && x < cw + 12 && y < ch + 12;
+  T.paths.forEach((pa, k) => { const n = Math.max(1, Math.round(pa.L / 24)); for (let j = 0; j < n; j++) { const h = hsh(j * 5.1 + 2, k * 2.7), dir = j & 1 ? 1 : -1, dd = (((h * pa.L + dir * time * (5 + h * 5)) % pa.L) + pa.L) % pa.L, q = along(pa, dd), x = Math.round(q[0] * 4 - x0), y = Math.round(q[1] * 4 - y0);
+    if (!vis(x, y)) continue; const q2 = along(pa, Math.min(pa.L, dd + 0.5)), hor = Math.abs(q2[0] - q[0]) >= Math.abs(q2[1] - q[1]), lane = dir > 0 ? 1 : -2, cx = hor ? x - 2 : x + lane, cy = hor ? y + lane : y - 2, cw2 = hor ? 5 : 3, ch2 = hor ? 3 : 5;
+    c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(cx + 1, cy + 1, cw2, ch2); c.fillStyle = CARS[(j + k) % CARS.length]; c.fillRect(cx, cy, cw2, ch2); c.fillStyle = '#bfe0ee'; if (hor) c.fillRect(cx + 2, cy, 1, 3); else c.fillRect(cx, cy + 2, 3, 1); } });
+  T.blds.forEach((b) => { const bx = b[0] * 4 - x0, by = (b[1] + b[3]) * 4 - y0; if (!vis(bx, by)) return; const n = b[4] ? 2 : hsh(b[0], b[1]) < 0.6 ? 1 : 0;
+    for (let j = 0; j < n; j++) { const ph = time * 0.45 * (0.6 + hsh(j, b[0])) + hsh(b[1], j) * 20, px = bx + b[2] * 2 + Math.round(Math.sin(ph) * (7 + j * 4)), py = by + 2 + j * 2; c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(px + 1, py + 2, 1, 1); c.fillStyle = PEOPLE[(b[0] + j) % 6]; c.fillRect(px, py, 1, 2); c.fillStyle = '#f0c8a0'; c.fillRect(px, py - 1, 1, 1); } });
+  c.fillStyle = '#f0f0f0'; T.chim.forEach((chm, k) => { const x = chm[0] * 4 - x0 + 2, y = chm[1] * 4 - y0 - 2; if (!vis(x, y)) return; for (let j = 0; j < 3; j++) { const ph = (time * 0.3 + hsh(k, 1) + j / 3) % 1; c.globalAlpha = 0.55 * (1 - ph); c.fillRect(x + Math.round(ph * 9), y - Math.round(ph * 16), 2 + (ph * 3 | 0), 2); } }); c.globalAlpha = 1;
+  drawTransport(c, time, 4, x0, y0);
+  c.setTransform(2, 0, 0, 2, -x0, -y0); const vx0 = x0 / 2 - HR, vy0 = y0 / 2 - HR, vx1 = (x0 + cw) / 2 + HR, vy1 = (y0 + ch) / 2 + HR;
+  [0, 1].forEach((red) => { c.beginPath(); TH.forEach((th) => { const h = HEX[th[0]]; if (th[1] === red && h.x > vx0 && h.x < vx1 && h.y > vy0 && h.y < vy1) hexPath(c, h, HR - 1); }); c.fillStyle = red ? 'rgba(255,52,30,.32)' : 'rgba(60,235,120,.2)'; c.fill(); });
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  if (S.phase === 'play') S.teams.forEach((t, k) => { const u = unitPos(k), x = Math.round(u[0] * 2 - x0), y = Math.round(u[1] * 2 - y0); if (!vis(x, y)) return; c.fillStyle = 'rgba(0,0,0,.4)'; c.fillRect(x - 5, y + 2, 12, 2); c.fillStyle = '#f4f7fa'; c.fillRect(x - 6, y - 5, 12, 7); c.fillStyle = '#2b8cc6'; c.fillRect(x - 6, y - 2, 12, 2); c.fillStyle = '#bfe6ff'; c.fillRect(x + 3, y - 4, 2, 2); c.fillStyle = '#15181c'; c.fillRect(x - 5, y + 2, 2, 2); c.fillStyle = '#15181c'; c.fillRect(x + 2, y + 2, 2, 2); });
+  if (p.snow) { c.fillStyle = '#fff'; c.globalAlpha = 0.8; for (let i = 0; i < 120; i++) { const h = hsh(i, 9); c.fillRect((h * cw + time * 9 * (0.4 + h)) % cw | 0, (hsh(i, 4) * ch + time * (18 + h * 14)) % ch | 0, 1, 1); } c.globalAlpha = 1; }
+  return true;
+}
+const $ = (id) => document.getElementById(id), qs = (s) => document.querySelector(s);
+const fmt = (n) => Math.round(n).toLocaleString('ru-RU').replace(/ /g, ' ');
+const sg = (v) => (v > 0 ? '+' : '−') + String(Math.abs(v)).replace('.', ',');
+const MON = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+const ICON = {
+  doc: '<path d="M22 10h28l12 12v48H22z"/><path d="M30 34h24M30 44h24M30 54h14"/>', coin: '<circle cx="40" cy="40" r="27"/><path d="M33 58V24h11a9 9 0 0 1 0 18H28M28 50h18"/>',
+  pyr: '<path d="M40 12 70 66H10z"/><path d="M25 40h30M18 53h44"/>', card: '<rect x="10" y="20" width="60" height="40" rx="5"/><path d="M10 32h60M20 48h16"/>',
+  phone: '<rect x="24" y="8" width="32" height="64" rx="6"/><path d="M36 62h8"/>', people: '<circle cx="28" cy="28" r="9"/><circle cx="54" cy="30" r="8"/><path d="M10 64c2-14 10-20 18-20s16 6 18 20M46 46c10-3 22 2 24 18"/>',
+  mega: '<path d="M12 34v14h10l26 14V20L22 34zM56 30c5 4 5 16 0 20M30 50l4 16h8l-3-13"/>', shield: '<path class="f" d="M40 8 66 18v20c0 18-12 28-26 34C26 66 14 56 14 38V18z"/><path d="m28 40 9 9 16-18" stroke="#0b0f11"/>',
+  map: '<path d="M10 20 30 12l20 8 20-8v48l-20 8-20-8-20 8z"/><path d="M30 12v48M50 20v48"/>', book: '<path d="M10 16h26a6 6 0 0 1 4 2 6 6 0 0 1 4-2h26v46H44a5 5 0 0 0-4 2 5 5 0 0 0-4-2H10zM40 18v46"/>'
+};
+const SVG = { pause: '<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>', play: '<svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg>', ff: '<svg viewBox="0 0 24 24"><path d="M2 5l9 7-9 7zM12 5l9 7-9 7z"/></svg>' };
+const SPD = 75;
+let open = false, acc = 0, tourOn = false, tourIdx = -1, tourAfter = null, amb = 0, lastTs = 0, zm = 1, iniOpen = false, iniTab = '', bubOpen = false, drag = null, armed = -1, bubSig = '';
+const tips = () => !!D().tips && S.tut < STEPS.length;
+
+function hud() {
+  const d = D(), mi = S.m + 4, tp = S.phase === 'play' && tips();
+  $('date').textContent = `${MON[mi % 12]} ${2027 + Math.floor(mi / 12)}`; $('dsub').textContent = `месяц ${Math.min(S.m + 1, d.months)} из ${d.months} · ${d.n.toLowerCase()}`;
+  $('repv').textContent = Math.round(S.rep); $('repbar').style.width = S.rep + '%'; $('formv').textContent = Math.round(S.form); $('formbar').style.width = S.form + '%';
+  $('bud').textContent = 'Бюджет ' + Math.floor(S.bud); $('inc').textContent = `+${String(d.inc + S.inc).replace('.', ',')} в месяц`;
+  const p = protectedPop(); $('prot').textContent = `${fmt(p)} из ${fmt(TOT)} (${Math.round(p / TOT * 100)}%)${d.goal ? ` · цель ${d.goal}%` : ''}`; $('dmg').textContent = `${fmt(S.dmg)} млн ₽`;
+  $('news').textContent = S.news; $('bpause').innerHTML = S.paused ? SVG.play : SVG.pause; $('bpause').setAttribute('aria-label', S.paused ? 'Продолжить' : 'Пауза'); $('bpause').classList.toggle('on', S.paused); $('bspeed').innerHTML = SVG.ff + '×' + S.speed;
+  const off = S.phase !== 'play'; ['bini', 'bpause', 'bspeed', 'bbook'].forEach((b) => { $(b).disabled = off; });
+  [['gprot', 1], ['grep', 2], ['gform', 3], ['gbud', 4]].forEach((g) => $(g[0]).classList.toggle('hid', tp && S.tut < g[1]));
+}
+function chipsOf(e) {
+  const c = [], add = (k, label, goodIfPos) => { if (e[k]) c.push(`<span class="${(e[k] > 0) === goodIfPos ? 'g' : 'b'}">${label} ${sg(e[k])}</span>`); };
+  add('bud', 'Бюджет', true); add('rep', 'Репутация', true); add('form', 'Формализм', false); add('all', 'Защищённость всех зон', true); add('zone', 'Защищённость зоны', true); add('wave', 'Угроза в зоне', false); add('inc', 'Доход в месяц', true);
+  if (e.risk) c.push(`<span class="n">${e.risk.txt}</span>`);
+  return `<div class="chips">${c.join('')}</div>`;
+}
+const lv = (v) => (v <= 0 ? 'нет' : v < 0.15 ? 'слабо' : v < 0.28 ? 'средне' : 'сильно');
+function iniChips(I) {
+  const c = [];
+  if (I.r) c.push(`<span>Город: ${lv(I.r[0])} · пригород: ${lv(I.r[1])} · село: ${lv(I.r[2])}</span>`);
+  if (I.def) c.push('<span class="g">Ослабляет волны мошенничества</span>');
+  if (I.form) c.push(`<span class="${I.form < 0 ? 'g' : 'b'}">Формализм ${sg(I.form)}</span>`);
+  if (I.inc) c.push(`<span class="g">Доход в месяц ${sg(I.inc)}</span>`); if (I.rep) c.push(`<span class="g">Репутация ${sg(I.rep)}</span>`);
+  return `<div class="chips">${c.join('')}</div>`;
+}
+function iniEffects(I) {
+  const a = [];
+  if (I.r) a.push(`Каждый шаг повышает защищённость жителей: в большом городе ${lv(I.r[0])}, в пригороде ${lv(I.r[1])}, в сёлах ${lv(I.r[2])}.`);
+  if (I.def) a.push('Волны мошенничества во всех зонах слабеют быстрее, даже без выездной группы.');
+  if (I.team) a.push('Группа гасит волну в зоне, где работает, и понемногу повышает там защищённость. Группу перетаскивают на нужную зону.');
+  if (I.tp) a.push('Выездные группы гасят волны примерно в полтора раза быстрее.');
+  if (I.alert) a.push('Новые волны начинаются слабее, реже перекидываются на соседей и реже сбегают от групп.');
+  if (I.cut) a.push('Ущерб жителей от любой волны меньше на 20%.');
+  if (I.audit) a.push('Следующие программы добавляют вдвое меньше формализма, а сам формализм растёт втрое медленнее.');
+  if (I.form > 0) a.push(`Сразу добавляет ${I.form} к формализму. Чем выше формализм, тем слабее работают все программы просвещения.`);
+  if (I.form < 0) a.push(`Сразу снижает формализм на ${-I.form}: занятия снова работают в полную силу.`);
+  if (I.inc) a.push(`Бюджет растёт быстрее: ${sg(I.inc)} в месяц.`); if (I.rep) a.push(`Репутация ${sg(I.rep)} сразу после запуска.`);
+  a.push('Каждая покупка делает следующие инициативы дороже.');
+  return a.map((x) => `<p>${x}</p>`).join('');
+}
+const factBox = (f, label) => `<div class="fact"><b>${label || 'Справка'}</b>${f}</div>`;
+const bar = (v, col) => `<div class="track"><i style="display:block;height:100%;width:${v}%;background:${col}"></i></div>`;
+
+function dlg(o) {
+  const el = $('dlg'); el.innerHTML = ''; iniOpen = bubOpen = false;
+  const box = document.createElement('div'); box.className = 'd-box gc';
+  box.innerHTML = `<div class="d-head"><span class="ttl">${o.title}</span>${S && S.phase === 'play' ? '<span class="pz"><i class="pb"></i>время стоит</span>' : ''}${o.close ? '<button aria-label="Закрыть" id="dx">×</button>' : ''}</div><div class="d-top${o.pic ? '' : ' flat'}">${o.pic ? `<div class="d-pic"><svg viewBox="0 0 80 80">${ICON[o.pic]}</svg></div>` : ''}<div class="d-txt">${o.html || ''}</div></div>`;
+  el.appendChild(box);
+  if (o.close) box.querySelector('#dx').onclick = () => { closeDlg(); o.close(); };
+  const mk = (cls) => { const d = document.createElement('div'); d.className = cls; el.appendChild(d); return d; };
+  if (o.tabs) { const t = mk('tabs'); o.tabs.forEach((x) => { const b = document.createElement('button'); b.className = 'btn' + (x.on ? ' on' : ''); b.textContent = x.t; b.onclick = x.fn; t.appendChild(b); }); }
+  if (o.cards) { const g = mk('cards'); o.cards.forEach((c) => {
+    const d = document.createElement('div'); d.className = 'card' + (c.done ? ' done' : ''); d.setAttribute('role', 'button'); d.tabIndex = c.dis ? -1 : 0; if (c.dis) d.setAttribute('disabled', '');
+    d.innerHTML = `<h3><span>${c.t}</span>${c.more ? '<button class="more" aria-label="Подробнее">⋯</button>' : ''}</h3><div class="cb">${c.html}<div class="cta">${c.cta}</div></div>`;
+    if (c.more) d.querySelector('.more').onclick = (ev) => { ev.stopPropagation(); c.more(); };
+    const go = () => { if (!c.dis) c.fn(); }; d.onclick = go; d.onkeydown = (ev) => { if (ev.target === d && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); go(); } }; g.appendChild(d); }); }
+  if (o.foot) { const f = mk('foot'); o.foot.forEach((x) => { const b = document.createElement('button'); b.className = 'btn' + (x.gold ? ' gold' : ''); b.textContent = x.t; b.onclick = () => { closeDlg(); x.fn && x.fn(); }; f.appendChild(b); }); }
+  const v = $('veil'); v.className = 'on' + (o.sheet ? ' sheet' : ''); v.onclick = (ev) => { if (ev.target === v && o.sheet && o.close && !tourOn) { closeDlg(); o.close(); } }; open = true; el.scrollTop = 0;
+}
+function closeDlg() { $('veil').className = ''; open = iniOpen = bubOpen = false; }
+const refresh = () => { draw(); hud(); tray(); };
+
+function iniDlg(tab) {
+  dlg({ title: 'Инициативы программы', close: refresh,
+    html: `<span class="budget">Бюджет ${Math.floor(S.bud)}</span><span>Каждая запущенная программа делает следующие дороже, поэтому порядок важен. Кнопка «⋯» объясняет, что делает инициатива.</span>`,
+    tabs: Object.keys(TABS).map((k) => ({ t: TABS[k], on: k === tab, fn: () => iniDlg(k) })),
+    cards: Object.keys(INI).filter((id) => INI[id].tab === tab).map((id) => { const I = INI[id], own = owned(id), c = cost(id), lock = I.team && tips() && S.tut < 13;
+      return { t: I.n + (I.team ? ` (${S.teams.length}/${I.max})` : ''), html: `<span>${I.d}</span>${iniChips(I)}`, done: own, dis: lock || !canBuy(id), cta: lock ? 'Откроется в обучении' : own ? 'Работает' : S.bud >= c ? `Запустить · ${c}` : `Нужно ${c}`,
+        more: () => infoDlg(id, tab), fn: () => { buy(id); refresh(); iniDlg(tab); } }; }) });
+  iniOpen = true; iniTab = tab;
+}
+function infoDlg(id, tab) {
+  const I = INI[id];
+  dlg({ title: I.n, pic: 'doc', html: `<h5>Что это</h5><p>${I.d}</p><h5>Как влияет в игре</h5>${iniEffects(I)}<h5>Зачем это в жизни</h5><p>${I.f}</p>`, foot: [{ t: 'Назад к инициативам', gold: 1, fn: () => iniDlg(tab) }] });
+}
+function zoneDlg(i) {
+  const z = S.z[i], Z = ZONES[i]; S.sel = i; S.tz = 1; draw(); hud();
+  let h = `<p>${Z.desc}.${i === S.hq ? ' Здесь штаб программы.' : ''}</p><div class="rows"><span>Население</span><b>${fmt(Z.pop)}</b><span>Тип</span><span>${TNAME[Z.t]}</span><span>Защищённость</span><span>${bar(z.st, '#5fd08a')}</span><span>Угроза</span><span>${z.w > 0 ? bar(z.w, '#ff7a63') : 'волн нет'}</span></div>`;
+  if (z.w > 0) { h += factBox(WT[z.wt].r, `Идёт волна: ${WT[z.wt].n}`); fact(WT[z.wt].r); }
+  h += `<p class="note">${S.teams.length ? 'Чтобы направить группу, перетащите её значок справа на зону.' : 'Выездных групп пока нет. Их собирают в «Инициативах», вкладка «Защита».'}</p>`;
+  dlg({ title: Z.n, pic: 'map', sheet: 1, html: h, close: () => { S.sel = -1; refresh(); },
+    cards: tips() ? [] : S.teams.map((t, k) => { const here = t.z === i; return { t: `Группа ${ROMAN[k]}`, html: `<span>${t.path ? `В пути: ${ZONES[t.z].n}` : `Работает: ${ZONES[t.at].n}`}.</span>`, dis: here, cta: here ? (t.path ? 'Уже едет сюда' : 'Работает здесь') : 'Направить сюда',
+      fn: () => { closeDlg(); S.sel = -1; order(k, i); } }; }) });
+}
+function eventDlg(e) {
+  const zn = ZONES[S.ev.z].n, local = e.x.length > 0; if (local) S.sel = S.ev.z; refresh();
+  const ord = e.o.map((o, k) => k).sort(() => Math.random() - 0.5);
+  dlg({ title: e.t, pic: e.ic, html: `<p>${e.x(zn)}</p><p class="note">У решений нет правильного ответа. Сравните последствия и выберите, чем готовы платить.</p>`,
+    cards: ord.map((k) => { const o = e.o[k], poor = o.e.bud < 0 && S.bud < -o.e.bud;
+      return { t: o.t, html: `<span>${o.d}</span>${chipsOf(o.e)}`, dis: poor, cta: poor ? 'Не хватает бюджета' : 'Выбрать', fn: () => {
+        const hit = choose(e, k), r = o.e.risk; S.sel = -1; refresh();
+        dlg({ title: e.t, pic: e.ic, html: `<p><b>${o.t}.</b></p>${chipsOf(Object.assign({}, o.e, { risk: null }))}${r ? `<p>${hit ? 'Сработало' : 'Не сработало'}: ${r.txt.toLowerCase()}.</p>${hit ? chipsOf(Object.assign({}, r, { risk: null })) : ''}` : ''}${factBox(e.f)}`,
+          foot: [{ t: 'Продолжить', gold: 1, fn: () => { refresh(); const out = outcome(); if (out) resultDlg(out); } }] }); } }; }) });
+}
+function bubDlg(b) {
+  const B = BUBS.find((x) => x.id === b.id), poor = B.e.bud < 0 && S.bud < -B.e.bud; S.sel = b.z; draw();
+  const done = () => { S.sel = -1; refresh(); };
+  dlg({ title: B.t, pic: B.k === 't' ? 'phone' : 'mega', sheet: 1, close: done, html: `<p>${B.x(ZONES[b.z].n)}</p><p class="note">${B.k === 't' ? 'Угроза' : 'Возможность'}. Если не ответить, пока идёт таймер: ${B.ml}.</p>`,
+    cards: [{ t: B.act, html: chipsOf(B.e), dis: poor, cta: poor ? 'Не хватает бюджета' : 'Откликнуться', fn: () => { answerBub(b); S.sel = -1; refresh();
+      dlg({ title: B.t, pic: 'shield', sheet: 1, html: `<p>Сделано: ${B.ok}</p>${factBox(B.f)}`, foot: [{ t: 'Продолжить', gold: 1, fn: refresh }] }); } }] });
+  bubOpen = true;
+}
+function resultDlg(out) {
+  S.phase = 'end'; armed = -1; refresh(); const p = protectedPop(), pc = Math.round(p / TOT * 100), goal = D().goal;
+  const title = out === 'lose' ? 'Программу закрыли' : out === 'win' ? 'Досрочная победа' : goal ? (pc >= goal ? 'Цель достигнута' : 'Цель не достигнута') : pc >= 65 ? 'Устойчивый результат' : pc >= 45 ? 'Половина пути' : 'Программа не успела';
+  const why = out === 'lose' ? 'Игра закончилась: репутация упала до нуля. Жители и власти перестали доверять программе.' : out === 'win' ? `Игра закончилась раньше срока, на ${S.m}-м месяце из ${D().months}: все 12 зон защищены не меньше чем на 75%, активных волн нет.` : `Игра закончилась: срок программы истёк.${goal ? ` Цель учебного уровня: ${goal}%.` : ''}`;
+  dlg({ title, pic: out === 'lose' ? 'doc' : 'shield', html: `<div class="big">${pc}% защищены</div><p>${why}</p>
+    <div class="rows"><span>Защищены знаниями</span><b>${fmt(p)} из ${fmt(TOT)}</b><span>Ущерб жителей</span><b>${fmt(S.dmg)} млн ₽ (модельная оценка)</b><span>Волн остановлено</span><b>${S.cleared} из ${S.waves}</b><span>Репутация</span><b>${Math.round(S.rep)}</b><span>Формализм</span><b>${Math.round(S.form)}</b><span>Прошло месяцев</span><b>${S.m}</b></div>
+    ${S.facts.length ? `<p><b>Памятка по итогам партии</b></p><ul class="list">${S.facts.slice(-5).map((f) => `<li>${f}</li>`).join('')}</ul>` : ''}`,
+    foot: [{ t: 'Сыграть ещё раз', gold: 1, fn: menu }] });
+}
+function menu() {
+  S = fresh('normal'); S.phase = 'menu'; FX.length = 0; armed = -1; refresh();
+  dlg({ title: 'Иммунитет региона', pic: 'map', html: `<p>Вы руководите программой финансового просвещения Новосибирской области. По зонам расходятся волны мошенничества, а бюджет и доверие ограничены.</p>
+    <p>Запускайте программы, направляйте выездные группы и принимайте решения. Игра закончится, если репутация упадёт до нуля.</p>
+    <p class="note">Население зон: Новосибирскстат, на 1 января 2023 года; население Новосибирска разделено между тремя зонами условно. Границы, дороги и транспорт упрощены. Угрозы и ущерб смоделированы и не отражают статистику районов. Бесплатно, без рекламы и покупок.</p>`,
+    cards: Object.keys(DIFF).map((k) => ({ t: DIFF[k].n, html: `<span>${DIFF[k].sub}.</span><span>${k === 'easy' ? 'С обучением по шагам. Волны слабее, бюджет больше.' : k === 'normal' ? 'Без подсказок. Нужно успевать и просвещать, и защищать.' : 'Волны чаще, группам некогда отдыхать.'}</span>${k === 'easy' ? '<div class="chips"><span class="g">Советуем для первой игры</span></div>' : ''}`, cta: 'Выбрать', fn: () => hqDlg(k) })) });
+}
+function hqDlg(k) {
+  dlg({ title: 'Где разместить штаб?', pic: 'map', html: '<p>Выездные группы появляются в городе штаба и едут оттуда по дорогам. Чем дальше зона, тем дольше дорога. Зона штаба начинает с небольшой защищённостью.</p>',
+    cards: HQS.map((z, i) => ({ t: HQN[z][0], html: `<span>${HQN[z][1]}</span><div class="chips"><span>Зона: ${ZONES[z].n}</span><span>Жителей в зоне: ${fmt(ZONES[z].pop)}</span>${!i && DIFF[k].tips ? '<span class="g">Советуем для первой игры</span>' : ''}</div>`, cta: 'Начать', fn: () => {
+      closeDlg(); S = fresh(k, z); if (D().tips) { S.nextWave = 2; S.nextBub = 3; } setZoom(Math.min(zm, 2), ZONES[z].at[0], ZONES[z].at[1]); refresh(); snap(); } })),
+    foot: [{ t: 'Назад', fn: menu }] });
+}
+// Справочник-книга
+const BOOK = [
+  ['Показатели', () => `<p><b>Защищены знаниями.</b> Сколько жителей области умеют распознать обман. Растёт от программ просвещения, падает во время волн.</p><p><b>Ущерб.</b> Сколько денег жители потеряли из-за мошенников. Модельная оценка: считается от силы волны и числа жителей зоны.</p><p><b>Репутация.</b> Доверие к программе. Падает, пока идут волны и когда формализм выше 40. Растёт за остановленные волны и защищённые зоны. Ноль означает конец игры.</p><p><b>Формализм.</b> Занятия «для галочки». Чем он выше, тем слабее все программы просвещения. Снижают волонтёры, обучение педагогов и тесты «до и после».</p><p><b>Бюджет.</b> Приходит раз в месяц. Тратится на инициативы, группы и некоторые решения.</p><p><b>Победа.</b> Досрочная: все зоны защищены на 75% и нет волн. Иначе результат считают в конце срока.</p>`],
+  ['Карта и зоны', () => `<p><b>Зоны.</b> Область разделена на 12 зон. Табличка показывает долю защищённых жителей.</p><p><b>Типы зон.</b> Большой город, пригород и города-спутники, малые города и сёла. Одна и та же программа работает в них по-разному.</p><p><b>Зелёная граница.</b> Зона защищена на 75% и больше.</p><p><b>Красная граница.</b> В зоне идёт волна мошенничества.</p><p><b>Штаб.</b> Город с флажком. Здесь появляются выездные группы.</p><p><b>Приближение.</b> Кнопки «+» и «−», колесо мыши или два пальца. Вблизи видно дома, людей и транспорт.</p><p><b>Население.</b> Данные Новосибирскстата на 1 января 2023 года.</p>`],
+  ['Инициативы', () => Object.keys(INI).map((id) => `<p><b>${INI[id].n}.</b> ${INI[id].d}${INI[id].r ? ` Город: ${lv(INI[id].r[0])}, пригород: ${lv(INI[id].r[1])}, село: ${lv(INI[id].r[2])}.` : ''}${INI[id].form ? ` Формализм ${sg(INI[id].form)}.` : ''}</p>`).join('')],
+  ['Волны и группы', () => `<p><b>Волна.</b> Вспышка одного вида мошенничества в зоне. Сама растёт, перекидывается на соседей и приносит ущерб.</p><p><b>Выездная группа.</b> Гасит волну там, где работает. Перетащите её значок справа на зону или нажмите на значок, а потом на зону. Группа едет по дорогам.</p><p><b>Бегство.</b> Мошенники могут уйти от группы в соседнюю зону. Красный пунктир покажет куда.</p><p><b>Плашки.</b> Красная плашка на карте предупреждает об угрозе, золотая предлагает возможность. Кольцо вокруг показывает оставшееся время.</p>${WT.map((w) => `<p><b>${w.n}.</b> ${w.r}</p>`).join('')}`],
+  ['Словарь', () => GLOSS.map((g) => `<p><b>${g[0]}.</b> ${g[1]}</p>`).join('')]
+];
+function bookDlg(i) {
+  dlg({ title: 'Справочник', pic: 'book', close: refresh, html: `<h5>${BOOK[i][0]} · страница ${i + 1} из ${BOOK.length}</h5><div class="book">${BOOK[i][1]()}</div>`,
+    tabs: BOOK.map((b, k) => ({ t: b[0], on: k === i, fn: () => bookDlg(k) })) });
+  const f = document.createElement('div'); f.className = 'foot'; f.innerHTML = '<button class="btn">← Назад</button><button class="btn">Дальше →</button>'; f.firstChild.disabled = !i; f.lastChild.disabled = i === BOOK.length - 1;
+  f.firstChild.onclick = () => bookDlg(i - 1); f.lastChild.onclick = () => bookDlg(i + 1); $('dlg').appendChild(f);
+}
+
+// Группы: лоток справа, перетаскивание на зону
+function zoneAtClient(x, y) { const wr = $('wrap').getBoundingClientRect(); if (x < wr.left || x > wr.right || y < wr.top || y > wr.bottom) return -1; const r = $('mapin').getBoundingClientRect(); return zoneAt((x - r.left) / r.width * W, (y - r.top) / r.height * H); }
+function order(k, z) { if (tips() && STEPS[S.tut].drag && z !== S.tw) { S.news = 'Перетащите группу на красную зону.'; armed = -1; refresh(); return; } sendTeam(k, z); armed = -1; S.sel = -1; refresh(); }
+function bindSlot(b, k) {
+  b.onpointerdown = (ev) => { if (S.phase !== 'play' || open) return; ev.preventDefault(); try { b.setPointerCapture(ev.pointerId); } catch (e) {} drag = { k, x: ev.clientX, y: ev.clientY, mv: false }; };
+  b.onpointermove = (ev) => { if (!drag || drag.k !== k) return; if (!drag.mv && Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < 10) return; drag.mv = true; drag.cx = ev.clientX; drag.cy = ev.clientY;
+    const g = $('ghost'); g.style.display = 'block'; g.textContent = ROMAN[k]; g.style.left = ev.clientX + 'px'; g.style.top = ev.clientY + 'px'; const z = zoneAtClient(ev.clientX, ev.clientY); if (z !== S.sel) { S.sel = z; draw(); } };
+  b.onpointerup = (ev) => { if (!drag || drag.k !== k) return; const d = drag; drag = null; $('ghost').style.display = 'none';
+    if (d.mv) { const z = zoneAtClient(ev.clientX, ev.clientY); S.sel = -1; if (z >= 0) order(k, z); else refresh(); } else { armed = armed === k ? -1 : k; if (armed >= 0) S.news = `Группа ${ROMAN[k]}: нажмите на зону, куда её направить.`; refresh(); } };
+  b.onpointercancel = () => { drag = null; $('ghost').style.display = 'none'; S.sel = -1; refresh(); };
+}
+function tray() {
+  const box = $('tray'), ts = S.phase === 'play' ? S.teams : []; box.style.display = ts.length ? 'flex' : 'none';
+  while (box.children.length > ts.length) box.lastChild.remove();
+  while (box.children.length < ts.length) { const k = box.children.length, b = document.createElement('button'); b.className = 'slot'; b.innerHTML = `<b>${ROMAN[k]}</b><small></small>`; b.setAttribute('aria-label', `Группа ${ROMAN[k]}`); bindSlot(b, k); box.appendChild(b); }
+  ts.forEach((t, k) => { const e = box.children[k]; e.classList.toggle('mv', !!t.path); e.classList.toggle('arm', armed === k); e.lastChild.textContent = armed === k ? 'куда?' : t.path ? '→ ' + ZONES[t.z].ml : ZONES[t.at].ml; });
+}
+function overlayDom() {
+  const box = $('units'), ts = S.phase === 'play' ? S.teams : [], bs = S.phase === 'play' ? S.bub : [], sig = bs.map((b) => b.id + b.z).join('|');
+  if (sig !== bubSig || box.querySelectorAll('.unit').length !== ts.length) { bubSig = sig; box.innerHTML = '';
+    ts.forEach((t, k) => { const d = document.createElement('div'); d.className = 'unit'; d.textContent = ROMAN[k]; box.appendChild(d); });
+    bs.forEach((b) => { const B = BUBS.find((x) => x.id === b.id), e = document.createElement('button'); e.className = 'bub ' + B.k; e.innerHTML = `<i>${B.k === 't' ? '!' : '★'}</i>`; e.setAttribute('aria-label', B.t); e.onclick = (ev) => { ev.stopPropagation(); if (S.phase === 'play' && !open) bubDlg(b); };
+      e.style.left = ((ZA[b.z][0] + 30) / W * 100).toFixed(2) + '%'; e.style.top = ((ZA[b.z][1] - 26) / H * 100).toFixed(2) + '%'; box.appendChild(e); }); }
+  ts.forEach((t, k) => { const p = unitPos(k), e = box.children[k]; e.style.left = (p[0] / W * 100).toFixed(2) + '%'; e.style.top = (p[1] / H * 100).toFixed(2) + '%'; e.classList.toggle('mv', !!t.path); });
+  bs.forEach((b, i) => { box.children[ts.length + i].style.setProperty('--p', Math.max(0, (b.ttl - acc / 5000) / b.max * 100).toFixed(0)); });
+}
+
+// Обучение: подсветка, палец и обязательные действия. Время на подсказках стоит.
+const wz = () => S.z.findIndex((z) => z.w > 0);
+function mapPt(x, y) { const r = $('mapin').getBoundingClientRect(); return [r.left + x / W * r.width, r.top + y / H * r.height]; }
+function focusPt(x, y) { const w = $('wrap'), m = $('mapin'); w.scrollLeft = x / W * m.clientWidth + m.offsetLeft - w.clientWidth / 2; w.scrollTop = y / H * m.clientHeight - w.clientHeight / 2; }
+function zoneRect(i) { if (zm > 2.4) setZoom(2); focusPt(ZA[i][0], ZA[i][1]); const p = mapPt(ZA[i][0], ZA[i][1] + 8); return [p[0] - 48, p[1] - 36, 96, 78]; }
+function unitRect(k) { const u = unitPos(k); focusPt(u[0], u[1]); const p = mapPt(u[0], u[1]); return [p[0] - 28, p[1] - 36, 56, 50]; }
+const cardBy = (s) => [...document.querySelectorAll('#dlg .card')].find((c) => c.textContent.includes(s));
+const tabBy = (s) => [...document.querySelectorAll('#dlg .tabs .btn')].find((c) => c.textContent === s);
+const STEPS = [
+  { h: 'Ваша задача', x: () => `Вы руководите программой финансового просвещения области. За ${D().months} месяцев нужно защитить знаниями не меньше ${D().goal}% жителей и не потерять доверие.` },
+  { h: 'Главный счёт', el: () => $('gprot'), x: '«Защищены знаниями» показывает, сколько жителей уже умеют распознать обман. «Ущерб» показывает, сколько денег люди потеряли из-за мошенников.' },
+  { h: 'Репутация', el: () => $('grep'), x: 'Доверие жителей и властей к программе. Оно падает, пока в зонах идут волны мошенничества. Если упадёт до нуля, программу закроют.' },
+  { h: 'Формализм', el: () => $('gform'), x: 'Это занятия «для галочки». Чем выше формализм, тем слабее работают все программы.' },
+  { h: 'Бюджет', el: () => $('gbud'), x: 'Деньги приходят каждый месяц. На них запускают программы и собирают выездные группы.' },
+  { h: 'Карта области', act: 'Нажмите на зону с флажком', el: () => zoneRect(S.hq), x: 'Область разделена на 12 зон. Число на табличке показывает долю защищённых жителей. Флажок отмечает ваш штаб.', done: () => S.tz && open },
+  { h: 'Окно зоны', act: 'Закройте окно крестиком', el: () => $('dx'), x: 'Здесь видно население зоны, её тип, защищённость и угрозу.', done: () => !open },
+  { h: 'Первая программа', act: 'Нажмите «Инициативы»', el: () => $('bini'), x: 'Без программ защищённость не растёт.', done: () => iniOpen },
+  { h: 'Уроки в школах', act: 'Нажмите на карточку, чтобы запустить программу', el: () => cardBy('Уроки в школах'), x: 'На карточке написано, где программа сильна (город, пригород, село) и сколько она добавляет формализма. Число на кнопке показывает цену.', done: () => !!S.got.school },
+  { h: 'Что делает программа', el: () => qs('#dlg .more'), x: 'У каждой инициативы есть кнопка «⋯». Она объясняет, что это за программа, как она влияет на игру и зачем нужна в жизни.' },
+  { h: 'Готово', act: 'Закройте окно крестиком', el: () => $('dx'), x: 'Программа запущена: защищённость зон начнёт расти.', done: () => !open },
+  { h: 'Время', el: () => $('gtime'), x: 'Время идёт само: один месяц длится 20 секунд. Левая кнопка ставит паузу, правая переключает скорость от ×1 до ×5. Пока открыто любое окно, время стоит.' },
+  { h: 'Выездная группа', act: 'Нажмите «Инициативы»', el: () => $('bini'), x: 'Программы просвещают, а волны мошенничества гасят выездные группы. Соберём первую.', done: () => iniOpen },
+  { h: 'Вкладка «Защита»', act: 'Нажмите «Защита»', el: () => tabBy('Защита'), x: 'Инициативы разложены по трём вкладкам: просвещение, партнёры и защита.', done: () => iniOpen && iniTab === 'def' },
+  { h: 'Соберите группу', act: 'Нажмите на карточку «Выездная группа»', el: () => cardBy('Выездная группа'), x: () => `Группа появится в городе штаба: ${HQN[S.hq][0]}.`, done: () => S.teams.length > 0 },
+  { h: 'Группа готова', act: 'Закройте окно крестиком', el: () => $('dx'), x: 'Значок группы I появился справа от карты.', done: () => !open },
+  { h: 'Волна мошенничества', enter: () => { const z = ZG[S.hq].adj[0]; if (S.z[z].w <= 0) startWave(z, 24, 0); S.tw = z; S.nextWave = 12; refresh(); }, el: () => zoneRect(S.tw), x: () => `Красная граница: в зоне «${ZONES[S.tw].ml}» началась волна. Пока она идёт, жители теряют деньги, а программа теряет репутацию.` },
+  { h: 'Отправьте группу', drag: 1, act: 'Перетащите группу I на красную зону', el: () => (armed >= 0 ? zoneRect(S.tw) : $('tray').firstChild), x: 'Группы стоят справа. Зажмите значок группы и перетащите его на зону с волной. Можно иначе: нажать на значок, а потом на зону.', done: () => S.teams[0].z === S.tw },
+  { h: 'Группа в пути', el: () => unitRect(0), x: 'Группа едет по дорогам, поэтому до дальних зон добирается дольше. На месте она начнёт гасить волну. Мошенники могут сбежать в соседнюю зону, и тогда группу придётся отправить следом.' },
+  { h: 'Плашки на карте', act: 'Нажмите на плашку', enter: () => { if (!S.bub.length) addBub('fair', S.hq); S.nextBub = 14; refresh(); }, el: () => { const b = S.bub[0]; if (!b) return null; focusPt(ZA[b.z][0], ZA[b.z][1]); return qs('#units .bub'); }, x: 'Иногда на карте всплывают плашки. Золотая предлагает возможность, красная предупреждает об угрозе. Кольцо показывает, сколько осталось времени. Пропустите плашку, и возможность уйдёт, а угроза станет волной.', done: () => bubOpen || !S.bub.length },
+  { h: 'Откликнитесь', act: 'Нажмите на карточку', el: () => qs('#dlg .card'), on: () => open || !S.bub.length, x: 'Здесь написано, что вы получите и чем заплатите.', done: () => !bubOpen },
+  { h: 'Справка', act: 'Нажмите «Продолжить»', el: () => qs('#dlg .foot .btn'), on: () => open, x: 'После каждого решения игра показывает правило, которое пригодится в жизни.', done: () => !open },
+  { h: 'Справочник', el: () => $('bbook'), x: 'Кнопка с книгой открывает справочник: что на что влияет, все инициативы, виды мошенничества и словарь терминов.' },
+  { h: 'Решения', ev: 1, x: 'Раз в несколько месяцев приходят важные новости, на которые нужно ответить. Правильного ответа нет: каждый вариант что-то даёт и чего-то стоит. Последствия показаны заранее.' },
+  { h: 'Дальше сами', on: () => !open, x: () => `Запускайте программы, следите за формализмом, отвечайте на плашки и не оставляйте волны без внимания. Цель учебного уровня: ${D().goal}% защищённых жителей.`, btn: 'Начать' }
+];
+const EV_STEP = STEPS.findIndex((s) => s.ev);
+function tourRect() { const st = STEPS[S.tut]; let r = st.el ? st.el() : null; if (r && r.getBoundingClientRect) { const b = r.getBoundingClientRect(); r = b.width ? [b.left - 4, b.top - 4, b.width + 8, b.height + 8] : null; } return r; }
+function tourPlace() {
+  const st = STEPS[S.tut], r = tourRect(), tr = $('tour'), tip = $('tip'), B = tr.querySelectorAll('.blk'), vw = innerWidth, vh = innerHeight, set = (e, l, t, w, h) => { e.style.left = l + 'px'; e.style.top = t + 'px'; e.style.width = Math.max(0, w) + 'px'; e.style.height = Math.max(0, h) + 'px'; };
+  const q = r || [vw / 2, vh / 2, 0, 0];
+  set(B[0], 0, 0, vw, q[1]); set(B[1], 0, q[1] + q[3], vw, vh - q[1] - q[3]); set(B[2], 0, q[1], q[0], q[3]); set(B[3], q[0] + q[2], q[1], vw - q[0] - q[2], q[3]);
+  set($('hole'), q[0], q[1], q[2], q[3]); set($('spot'), q[0], q[1], q[2], q[3]); $('spot').style.display = r ? 'block' : 'none';
+  const fg = $('finger'); if (r) { fg.style.left = q[0] + q[2] / 2 - 16 + 'px'; fg.style.top = q[1] + q[3] / 2 + 'px';
+    if (st.drag && armed < 0) { const p = mapPt(ZA[S.tw][0], ZA[S.tw][1]); fg.classList.add('drag'); fg.style.setProperty('--dx', p[0] - (q[0] + q[2] / 2) + 'px'); fg.style.setProperty('--dy', p[1] - (q[1] + q[3] / 2) + 'px'); } else fg.classList.remove('drag'); }
+  tip.style.top = tip.style.bottom = ''; if (!r) tip.style.top = Math.max(8, (vh - tip.offsetHeight) / 2.4) + 'px'; else if (q[1] + q[3] / 2 < vh / 2) tip.style.bottom = '10px'; else tip.style.top = '10px';
+  if (st.drag) { tip.style.top = ''; tip.style.bottom = '10px'; }
+}
+function tourShow(after) {
+  const st = STEPS[S.tut], tr = $('tour'), tip = $('tip'); tourOn = true; tourIdx = S.tut; tourAfter = after || null; const e = st.el ? st.el() : null; if (e && e.scrollIntoView) e.scrollIntoView({ block: 'nearest' });
+  const act = !!st.act && !!tourRect(); tr.className = 'on' + (act ? ' act' : '');
+  tip.innerHTML = `<small>Обучение · ${S.tut + 1} из ${STEPS.length} · время стоит</small><h4>${st.h}</h4><p>${typeof st.x === 'function' ? st.x() : st.x}</p>${act ? `<p class="do">${st.act}.</p>` : ''}<div class="foot"><button class="btn ghost" id="tskip">Пропустить обучение</button>${act ? '' : `<button class="btn gold" id="tnext">${st.btn || 'Далее'}</button>`}</div>`;
+  if (!act) { $('tnext').onclick = () => { const a = tourAfter; tourHide(); S.tut++; hud(); if (a) a(); }; $('tnext').focus(); }
+  $('tskip').onclick = () => { const a = tourAfter; tourHide(); S.tut = 99; S.nextWave = Math.max(S.nextWave, 8); hud(); if (a) a(); };
+  tourPlace();
+}
+function tourHide() { tourOn = false; tourIdx = -1; tourAfter = null; $('tour').className = ''; }
+function tourPoll() {
+  if (S.phase !== 'play' || !tips()) { if (tourIdx >= 0) tourHide(); return; }
+  const st = STEPS[S.tut];
+  if (tourIdx !== S.tut) { if (st.ev || drag || (st.on && !st.on())) return; if (S.te !== S.tut) { S.te = S.tut; if (st.enter) st.enter(); } tourShow(); return; }
+  if (st.done && st.done()) { tourHide(); S.tut++; hud(); return; }
+  if (st.act && !$('tour').classList.contains('act') && tourRect()) return tourShow();
+  tourPlace();
+}
+
+function snap() { try { window.claude?.hot?.snapshot(() => JSON.parse(JSON.stringify(S))); } catch (e) {} }
+function step() {
+  const r = tick(); if (r.flee) FX.push({ a: ZA[r.flee[0]], b: ZA[r.flee[1]], t0: amb });
+  if (tips()) { if (S.tut < 16) S.nextWave = Math.max(S.nextWave, 2); if (S.tut < 19) S.nextBub = Math.max(S.nextBub, 3); }
+  refresh(); snap(); const out = outcome(); if (out) return resultDlg(out);
+  if (r.month && (!tips() || S.tut >= EV_STEP)) { const e = pickEvent(); if (e) { if (tips() && S.tut === EV_STEP) tourShow(() => eventDlg(e)); else eventDlg(e); } }
+}
+function setZoom(z, lon, lat) {
+  const w = $('wrap'), m = $('mapin'), fx = lon != null ? PX(lon) / W : (w.scrollLeft - m.offsetLeft + w.clientWidth / 2) / m.clientWidth, fy = lat != null ? PY(lat) / H : (w.scrollTop + w.clientHeight / 2) / m.clientHeight;
+  zm = Math.max(1, Math.min(9, z)); m.style.setProperty('--zm', zm);
+  w.scrollLeft = fx * m.clientWidth + m.offsetLeft - w.clientWidth / 2; w.scrollTop = fy * m.clientHeight - w.clientHeight / 2;
+  $('zout').disabled = zm <= 1; $('zin').disabled = zm >= 9;
+}
+$('zin').onclick = () => setZoom(zm * 1.5); $('zout').onclick = () => setZoom(zm / 1.5);
+$('wrap').addEventListener('wheel', (ev) => { if (open || tourOn) return; ev.preventDefault(); setZoom(zm * (ev.deltaY < 0 ? 1.2 : 1 / 1.2)); }, { passive: false });
+let pinch = null; const td = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+$('wrap').addEventListener('touchstart', (ev) => { if (ev.touches.length === 2 && !tourOn) pinch = { d: td(ev.touches), z: zm }; }, { passive: true });
+$('wrap').addEventListener('touchmove', (ev) => { if (pinch && ev.touches.length === 2) { ev.preventDefault(); setZoom(pinch.z * td(ev.touches) / pinch.d); } }, { passive: false });
+$('wrap').addEventListener('touchend', () => { pinch = null; }, { passive: true });
+$('bini').onclick = () => S.phase === 'play' && iniDlg('edu');
+$('bbook').onclick = () => S.phase === 'play' && bookDlg(0);
+$('bpause').onclick = () => { S.paused = !S.paused; hud(); };
+$('bspeed').onclick = () => { S.speed = S.speed % 5 + 1; hud(); };
+$('mapin').onclick = (ev) => { if (S.phase !== 'play' || ev.target.closest('.bub')) return; const i = zoneAtClient(ev.clientX, ev.clientY); if (i < 0) return; if (armed >= 0) order(armed, i); else zoneDlg(i); };
+setInterval(() => { if (!S || S.phase !== 'play' || S.paused || open || tourOn || document.hidden) return; acc += 250 * S.speed; if (acc >= 5000) { acc = 0; step(); } }, 250);
+function frame(ts) {
+  requestAnimationFrame(frame); if (ts - lastTs < 62 || !S || !T) return; const dt = Math.min(0.25, (ts - lastTs) / 1000); lastTs = ts;
+  const run = S.phase === 'play' && !S.paused && !open && !tourOn;
+  if (S.phase !== 'play' || !S.paused) amb += dt;
+  if (run) { const b = S.teams.filter((t) => t.path).length; if (b) { moveTeams(SPD * dt * S.speed); if (S.teams.filter((t) => t.path).length !== b) refresh(); } }
+  if (drag && drag.mv) { const w = $('wrap'), r = w.getBoundingClientRect(), e = 46; if (drag.cx < r.left + e) w.scrollLeft -= 14; else if (drag.cx > r.right - e - 60) w.scrollLeft += 14; if (drag.cy < r.top + e) w.scrollTop -= 14; else if (drag.cy > r.bottom - e) w.scrollTop += 14; }
+  const mf = S.m + (S.t + acc / 5000) / 4; paint(amb, mf); $('ov').classList.toggle('far', paintDetail(amb, seasonMix(mf))); overlayDom(); tourPoll();
+}
+function start(data) {
+  cv = $('cv'); cv.width = PW; cv.height = PH; ctx = cv.getContext('2d'); ov = $('ov'); ov.width = W * SC; ov.height = H * SC; octx = ov.getContext('2d'); prep();
+  setZoom(innerWidth < 700 ? 1.4 : 1, 82.6, 55);
+  if (data && data.v === 5 && Array.isArray(data.z) && data.z.length === ZONES.length && data.phase === 'play') { S = data; S.paused = true; S.ev = null; refresh(); } else menu();
+  [2, 3, 0, 1].forEach((s, i) => setTimeout(() => season(s), 500 + i * 400)); requestAnimationFrame(frame);
+}
+const boot = () => (window.claude && window.claude.hot && window.claude.hot.ready ? window.claude.hot.ready(start) : start((window.claude && window.claude.hot && window.claude.hot.data) || {}));
+let booted = false; const once = () => { if (!booted) { booted = true; boot(); } };
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(once); setTimeout(once, 1500);
+</script></body></html>
